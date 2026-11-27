@@ -7,7 +7,13 @@ import kotlinx.serialization.Serializable
 data class GroupRow(
     val id: String,
     val name: String,
+    @SerialName("user_id") val userId: String = "",
+    val description: String? = null,
     @SerialName("default_currency") val defaultCurrency: String = "USD",
+    @SerialName("invite_code") val inviteCode: String? = null,
+    @SerialName("member_user_ids") val memberUserIds: List<String> = emptyList(),
+    val archived: Boolean = false,
+    @SerialName("deleted_at") val deletedAt: String? = null,
 )
 
 @Serializable

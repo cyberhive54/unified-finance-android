@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ezfinance.app.data.SessionRepository
+import androidx.compose.ui.Modifier
 import com.ezfinance.app.ui.common.EZSkeleton
 
 /**
@@ -49,6 +50,6 @@ fun AuthGuard(
 
 /** Exported for previews/tests that need a loading state without a live session. */
 @Composable
-fun AuthLoading(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
+fun AuthLoading(modifier: Modifier = Modifier) {
     EZSkeleton(modifier, rows = 3)
 }
