@@ -145,22 +145,21 @@ each slice and reported as "written, awaiting your run" until you execute them.
 - [ ] Unit tests written for every pure component; lint and compile instructions provided.
 - [ ] Zero tracked secrets; zero agent-run APK builds; tracker and decision log updated.
 
-## Open questions (need your answer before implementation)
+## Resolved decisions (2026-11-27)
 
-1. **Balance engine (critical).** Locked rule: one balance engine, no duplicated logic. The web
-   engine is TypeScript in `src/lib/balance`; Supabase has **no** balance RPC today. Options:
-   (a) add RPCs to SQL (schema change — ask first), (b) port pure functions to Kotlin and lock them
-   with shared golden test vectors from the TS engine, (c) defer computed balances to slice 2 and
-   show only raw rows in slice 1. My recommendation: **(b)** with golden vectors — no schema change,
-   no hosted web dependency — but it is a literal duplication, so I will not proceed without approval.
-2. **SDK platform.** This machine has only `android-34` installed; modern Compose/supabase-kt may
-   need compileSdk 35+. May I target 34, or may I ask you to install a newer platform manually?
-3. **Gradle permission.** You said never auto-build an APK. May agents run `:app:testDebugUnitTest`
-   and `:app:lintDebug` (still Gradle, but no APK), or should *all* Gradle execution stay manual?
+1. **Balance engine:** port the pure TypeScript balance functions to Kotlin under `domain/` and lock
+   them with **golden test vectors** generated from the web engine. No Supabase schema change, no
+   hosted-web dependency. The golden vectors are the parity contract; if they drift, the port fails.
+2. **SDK platform:** the user installs a newer platform manually (compileSdk 35+). Agents never
+   auto-download SDK components.
+3. **Gradle permission:** agents may run `:app:testDebugUnitTest` and `:app:lintDebug` only.
+   `assemble*`, `install*` and emulator tasks remain manual and user-initiated, always.
+
+## Still open
+
 4. **Password reset.** Android needs a deep link to complete Supabase recovery. Custom scheme
-   `ezfinance://auth/reset` is easiest but needs a Supabase redirect-URL allowlist entry; HTTPS App
-   Links need `assetlinks.json` on `ezfinance.ashishr.in` (not live). Include reset in slice 1 or
-   defer to slice 2?
-5. **Signup confirmation.** Does the dev Supabase project require email confirmation? That changes
-   the signup screen's success state.
-6. **Application id.** `com.ezfinance.app` — accept, or prefer another?
+   `ezfinance://auth/reset` needs a Supabase redirect-URL allowlist entry; HTTPS App Links need
+   `assetlinks.json` on `ezfinance.ashishr.in` (not live). Include reset in slice 1 or defer to slice 2?
+5. **Signup confirmation.** Does the dev Supabase project require email confirmation? Default
+   assumption: yes — signup shows "check your email", then routes to sign-in.
+6. **Application id.** Default assumption: `com.ezfinance.app`.
