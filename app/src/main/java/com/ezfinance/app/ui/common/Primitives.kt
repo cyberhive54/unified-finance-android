@@ -101,6 +101,7 @@ fun EZCard(
 }
 
 @Composable
+@Suppress("DEPRECATION") // Material3's SecureTextField migration is tracked for a later slice.
 fun EZField(
     label: String,
     value: String,
@@ -108,6 +109,7 @@ fun EZField(
     modifier: Modifier = Modifier,
     error: String? = null,
     singleLine: Boolean = true,
+    password: Boolean = false,
 ) {
     Column(modifier.fillMaxWidth()) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -117,6 +119,8 @@ fun EZField(
             onValueChange = onValueChange,
             isError = error != null,
             singleLine = singleLine,
+            visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation()
+            else androidx.compose.ui.text.input.VisualTransformation.None,
             shape = MaterialTheme.shapes.small,
             modifier = Modifier.fillMaxWidth(),
         )

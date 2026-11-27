@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
@@ -27,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.ezfinance.app.R
@@ -37,8 +40,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ezfinance.app.data.repository.AccountsRepository
+import com.ezfinance.app.data.SessionRepository
 import com.ezfinance.app.data.repository.GroupsRepository
 import com.ezfinance.app.data.repository.OverviewRepository
+import com.ezfinance.app.data.repository.SettingsRepository
 import com.ezfinance.app.data.repository.TransactionsRepository
 import com.ezfinance.app.ui.common.GlassSurface
 import com.ezfinance.app.ui.common.Pressable
@@ -48,6 +53,9 @@ import com.ezfinance.app.ui.feature.overview.OverviewScreen
 import com.ezfinance.app.ui.feature.groups.GroupsScreen
 import com.ezfinance.app.ui.feature.groups.GroupsViewModel
 import com.ezfinance.app.ui.feature.overview.OverviewViewModel
+import com.ezfinance.app.ui.feature.settings.SettingsScreen
+import com.ezfinance.app.ui.feature.settings.SettingsViewModel
+import com.ezfinance.app.ui.theme.ThemeStore
 import com.ezfinance.app.ui.feature.transactions.TransactionsScreen
 import com.ezfinance.app.ui.feature.transactions.TransactionsViewModel
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -80,6 +88,7 @@ private fun GlassAppScaffold(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .height(76.dp),
             content = { bottomBar() },
         )
@@ -116,6 +125,7 @@ private fun BrandBar() {
         Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
+            .statusBarsPadding()
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -186,7 +196,16 @@ fun AppNavHost(
                 composable(Routes.GROUPS) {
                     GroupsScreen(viewModel { GroupsViewModel(GroupsRepository()) })
                 }
-                composable(Routes.SETTINGS) { ModulePlaceholder(Routes.label(Routes.SETTINGS)) }
+                composable(Routes.SETTINGS) {
+                    val context = LocalContext.current
+                    SettingsScreen(
+                        viewModel {
+                            SettingsViewModel(
+                                SettingsRepository(context, ThemeStore(context), SessionRepository()),
+                            )
+                        },
+                    )
+                }
             }
         }
     }
