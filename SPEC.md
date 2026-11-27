@@ -155,11 +155,9 @@ each slice and reported as "written, awaiting your run" until you execute them.
 3. **Gradle permission:** agents may run `:app:testDebugUnitTest` and `:app:lintDebug` only.
    `assemble*`, `install*` and emulator tasks remain manual and user-initiated, always.
 
-## Still open
-
-4. **Password reset.** Android needs a deep link to complete Supabase recovery. Custom scheme
-   `ezfinance://auth/reset` needs a Supabase redirect-URL allowlist entry; HTTPS App Links need
-   `assetlinks.json` on `ezfinance.ashishr.in` (not live). Include reset in slice 1 or defer to slice 2?
-5. **Signup confirmation.** Does the dev Supabase project require email confirmation? Default
-   assumption: yes — signup shows "check your email", then routes to sign-in.
-6. **Application id.** Default assumption: `com.ezfinance.app`.
+4. **Password reset:** included in slice 1 using custom scheme `ezfinance://auth/reset`, with an
+   intent-filter in `AndroidManifest.xml` and a redirect-URL allowlist entry in the dev Supabase
+   project (user-side dashboard action). HTTPS App Links deferred until the domain is live.
+5. **Signup confirmation:** dev Supabase does **not** require email confirmation. Signup signs the
+   user in immediately and enters the app.
+6. **Application id:** `com.ezfinance.app`.
