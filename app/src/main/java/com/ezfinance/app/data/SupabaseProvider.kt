@@ -1,8 +1,10 @@
 package com.ezfinance.app.data
 
+import android.content.Intent
 import com.ezfinance.app.BuildConfig
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.handleDeeplinks
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 
@@ -29,8 +31,19 @@ object SupabaseProvider {
                 autoLoadFromStorage = true
                 autoSaveToStorage = true
                 alwaysAutoRefresh = true
+                // Slice-1 reset link: ezfinance://auth/reset. The user must add this
+                // exact URL to the dev Supabase redirect allowlist.
+                scheme = "ezfinance"
+                host = "auth"
             }
             install(Postgrest)
         }
     }
+
+    /** Called from MainActivity onCreate/onNewIntent; no-op when credentials are absent. */
+    fun handleDeeplink(intent: Intent) {
+        if (isConfigured) client.handleDeeplinks(intent)
+    }
+
+    const val RESET_REDIRECT = "ezfinance://auth/reset"
 }

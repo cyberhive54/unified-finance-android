@@ -25,6 +25,7 @@ private class FakeAuthSource(
     override suspend fun signUp(email: String, password: String): Result<Session> = signUpResult
     override suspend fun signOut(): Result<Unit> = signOutResult
     override suspend fun sendPasswordReset(email: String): Result<Unit> = resetResult
+    override suspend fun updatePassword(password: String): Result<Unit> = Result.success(Unit)
     override fun currentSession(): Session? = null
     override fun sessionFlow() = flowOf<Session?>(null)
 }

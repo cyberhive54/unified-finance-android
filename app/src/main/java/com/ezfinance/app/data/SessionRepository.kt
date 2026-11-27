@@ -17,6 +17,7 @@ interface AuthSource {
     suspend fun signUp(email: String, password: String): Result<Session>
     suspend fun signOut(): Result<Unit>
     suspend fun sendPasswordReset(email: String): Result<Unit>
+    suspend fun updatePassword(password: String): Result<Unit>
     fun currentSession(): Session?
     fun sessionFlow(): Flow<Session?>
 }
@@ -53,7 +54,15 @@ class SupabaseAuthSource : AuthSource {
     override suspend fun signOut(): Result<Unit> = runCatching { auth.signOut() }
 
     override suspend fun sendPasswordReset(email: String): Result<Unit> = runCatching {
-        auth.resetPasswordForEmail(email = email)
+        auth.resetPasswordForEmail(email = email, redirectUrl = SupabaseProvider.RESET_REDIRECT)
+    }
+
+    override suspend fun updatePassword(password: String): Result<Unit> = try {
+        @Suppress("UNUSED_EXPRESSION")
+        auth.updateUser { this.password = password }
+        Result.success(Unit)
+    } catch (error: Throwable) {
+        Result.failure(error)
     }
 
     override fun currentSession(): Session? = auth.currentSessionOrNull()?.toDomain()
@@ -81,7 +90,9 @@ sealed interface AuthOutcome<out T> {
     data class Failure(val reason: AuthFailure, val detail: String? = null) : AuthOutcome<Nothing>
 }
 
-private val EMAIL_REGEX = Regex("^[A-Za-z0-9+._%\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}$")
+val EMAIL_REGEX = Regex("^[A-Za-z0-9+._%\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}$")
+
+fun isValidEmail(email: String): Boolean = EMAIL_REGEX.matches(email.trim())
 
 fun validateCredentials(email: String, password: String): AuthFailure? = when {
     !EMAIL_REGEX.matches(email.trim()) -> AuthFailure.INVALID_INPUT
@@ -130,6 +141,11 @@ class SessionRepository(private val source: AuthSource = SupabaseAuthSource()) {
     }
 
     suspend fun signOut(): AuthOutcome<Unit> = call { source.signOut() }
+
+    suspend fun updatePassword(password: String): AuthOutcome<Unit> {
+        if (password.isBlank()) return AuthOutcome.Failure(AuthFailure.INVALID_INPUT)
+        return call { source.updatePassword(password) }
+    }
 
     suspend fun sendPasswordReset(email: String): AuthOutcome<Unit> {
         if (!EMAIL_REGEX.matches(email.trim())) return AuthOutcome.Failure(AuthFailure.INVALID_INPUT)

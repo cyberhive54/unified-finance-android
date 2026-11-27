@@ -6,9 +6,11 @@ import io.github.jan.supabase.auth.user.UserSession
 data class Session(
     val userId: String,
     val email: String?,
+    val isRecovery: Boolean = false,
 )
 
 fun UserSession.toDomain(): Session = Session(
     userId = user?.id.orEmpty(),
     email = user?.email,
+    isRecovery = type.equals("recovery", ignoreCase = true),
 )
