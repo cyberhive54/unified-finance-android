@@ -2,7 +2,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
@@ -11,7 +10,10 @@ android {
     namespace = "com.ezfinance.app"
     // Temporary: compileSdk 34 is installed locally. Locked decision (§12d) is 35+,
     // installed manually by the user. Upgrade when that platform is available.
-    compileSdk = 34
+    // AGP 9.5 supports API 37; locked 2026 libraries require compileSdk 36-37.
+    compileSdk = 37
+    // Compose 1.13 AARs declare minCompileMinorSdk=1 (SDK 37.1).
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "com.ezfinance.app"
@@ -44,12 +46,27 @@ android {
     }
 }
 
-// Task 1 is a dependency-free scaffold so it compiles against the locally installed
-// android-34. The locked 2026 libraries (supabase-kt 3.9.0, Compose BOM 2026.11,
-// Backdrop 2.0.0) require compileSdk 36-37 and AGP 9.1+. All of their versions are
-// pinned in gradle/libs.versions.toml; wire them in only after the user installs the
-// newer SDK platform and the Android Gradle Plugin is upgraded.
 dependencies {
+    val composeBom = platform(libs.androidx.compose.bom)
+    implementation(composeBom)
+    androidTestImplementation(composeBom)
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+
+    implementation(platform(libs.supabase.bom))
+    implementation(libs.supabase.auth.kt)
+    implementation(libs.supabase.postgrest.kt)
+    implementation(libs.ktor.client.okhttp)
+    implementation(libs.kotlinx.serialization.json)
+
+    implementation(libs.kyant.backdrop)
+    implementation(libs.kyant.shapes)
+    implementation(libs.androidx.datastore.preferences)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test)
 }
