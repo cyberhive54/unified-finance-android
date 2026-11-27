@@ -103,6 +103,14 @@ private fun scheme(t: EZColors, dark: Boolean): ColorScheme {
     }
 }
 
+/** Reduced-motion/transparency policy helpers; glass and springs read these, not the system directly. */
+@Composable
+fun effectiveGlass(glass: Color): Color =
+    if (LocalReduceTransparency.current) glass.copy(alpha = 1f) else glass
+
+@Composable
+fun effectiveDuration(millis: Int): Int = if (LocalReduceMotion.current) 0 else millis
+
 /** Locked radius scale: shell 14, cards 12, controls 8, small 4. */
 val EZFinanceShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
