@@ -1,0 +1,15 @@
+# Local SDK path and any local-only configuration (never commit)
+local.properties
+*.local
+
+# Gradle / build output
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Kotlin / IDE
+.kotlin/
+*.iml
