@@ -1,5 +1,6 @@
 package com.ezfinance.app.data.model
 
+import com.ezfinance.app.domain.LedgerEntry
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -12,6 +13,8 @@ data class TransactionRow(
     val source: String,
     @SerialName("account_id") val accountId: String? = null,
     @SerialName("category_id") val categoryId: String? = null,
+    @SerialName("contact_id") val contactId: String? = null,
+    @SerialName("transfer_pair_id") val transferPairId: String? = null,
     val currency: String,
     @SerialName("fx_rate_to_usd") @Serializable(with = MoneySerializer::class) val fxRateToUsd: Double = 1.0,
     val date: String,
@@ -19,6 +22,22 @@ data class TransactionRow(
     val notes: String? = null,
     val frequency: String = "one_time",
     @SerialName("deleted_at") val deletedAt: String? = null,
+)
+
+fun TransactionRow.toLedgerEntry() = LedgerEntry(
+    id = id,
+    userId = userId,
+    amount = amount,
+    direction = direction,
+    source = source,
+    accountId = accountId,
+    contactId = contactId,
+    categoryId = categoryId,
+    transferPairId = transferPairId,
+    currency = currency,
+    fxRateToUsd = fxRateToUsd,
+    date = date,
+    deletedAt = deletedAt,
 )
 
 @Serializable

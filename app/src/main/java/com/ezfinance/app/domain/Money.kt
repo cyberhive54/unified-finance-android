@@ -12,6 +12,8 @@ data class LedgerEntry(
     val source: String = "personal",
     val accountId: String? = null,
     val contactId: String? = null,
+    val categoryId: String? = null,
+    val transferPairId: String? = null,
     val currency: String = "USD",
     val fxRateToUsd: Double? = null,
     val date: String = "",

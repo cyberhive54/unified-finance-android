@@ -30,11 +30,14 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ezfinance.app.data.repository.AccountsRepository
+import com.ezfinance.app.data.repository.OverviewRepository
 import com.ezfinance.app.data.repository.TransactionsRepository
 import com.ezfinance.app.ui.common.GlassSurface
 import com.ezfinance.app.ui.common.Pressable
 import com.ezfinance.app.ui.feature.accounts.AccountsScreen
 import com.ezfinance.app.ui.feature.accounts.AccountsViewModel
+import com.ezfinance.app.ui.feature.overview.OverviewScreen
+import com.ezfinance.app.ui.feature.overview.OverviewViewModel
 import com.ezfinance.app.ui.feature.transactions.TransactionsScreen
 import com.ezfinance.app.ui.feature.transactions.TransactionsViewModel
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -136,7 +139,12 @@ fun AppNavHost(
             startDestination = Routes.OVERVIEW,
             modifier = Modifier.padding(bottom = 84.dp),
         ) {
-            composable(Routes.OVERVIEW) { ModulePlaceholder(Routes.label(Routes.OVERVIEW)) }
+            composable(Routes.OVERVIEW) {
+                OverviewScreen(
+                    viewModel = viewModel { OverviewViewModel(OverviewRepository()) },
+                    onNavigate = { route -> navController.navigate(route) },
+                )
+            }
             composable(Routes.TRANSACTIONS) {
                 TransactionsScreen(viewModel { TransactionsViewModel(TransactionsRepository()) })
             }
