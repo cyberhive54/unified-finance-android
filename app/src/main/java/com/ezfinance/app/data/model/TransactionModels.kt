@@ -1,0 +1,56 @@
+package com.ezfinance.app.data.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class TransactionRow(
+    val id: String,
+    @SerialName("user_id") val userId: String,
+    @Serializable(with = MoneySerializer::class) val amount: Double,
+    val direction: String,
+    val source: String,
+    @SerialName("account_id") val accountId: String? = null,
+    @SerialName("category_id") val categoryId: String? = null,
+    val currency: String,
+    @SerialName("fx_rate_to_usd") @Serializable(with = MoneySerializer::class) val fxRateToUsd: Double = 1.0,
+    val date: String,
+    val description: String = "",
+    val notes: String? = null,
+    val frequency: String = "one_time",
+    @SerialName("deleted_at") val deletedAt: String? = null,
+)
+
+@Serializable
+data class TransactionInsert(
+    @SerialName("user_id") val userId: String,
+    @Serializable(with = MoneySerializer::class) val amount: Double,
+    val direction: String,
+    val source: String = "personal",
+    @SerialName("account_id") val accountId: String,
+    @SerialName("category_id") val categoryId: String? = null,
+    val currency: String,
+    @SerialName("fx_rate_to_usd") @Serializable(with = MoneySerializer::class) val fxRateToUsd: Double,
+    val date: String,
+    val description: String,
+    val notes: String? = null,
+    val frequency: String = "one_time",
+)
+
+@Serializable
+data class CategoryRow(
+    val id: String,
+    val name: String,
+    @SerialName("is_active") val isActive: Boolean = true,
+)
+
+@Serializable
+data class ExchangeRateRow(
+    @SerialName("from_currency") val fromCurrency: String,
+    @SerialName("to_currency") val toCurrency: String,
+    @Serializable(with = MoneySerializer::class) val rate: Double,
+    @SerialName("as_of") val asOf: String,
+)
+
+@Serializable
+data class AttachmentRefRow(@SerialName("entity_id") val entityId: String? = null)
