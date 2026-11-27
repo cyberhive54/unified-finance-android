@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.testing.Test
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
@@ -61,6 +62,10 @@ android {
         compose = true
         buildConfig = true
     }
+}
+
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "512m"
 }
 
 dependencies {

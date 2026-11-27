@@ -1,0 +1,1175 @@
+{
+  "generatedBy": "android/tools/generate-golden.mjs",
+  "source": "src/lib/balance/index.ts (read-only, transpiled in memory)",
+  "generatedAt": "2026-11-27T17:07:33.251Z",
+  "cases": [
+    {
+      "id": "account-income-expense-opening",
+      "function": "computeAccountBalance",
+      "input": {
+        "entries": [
+          {
+            "id": "salary",
+            "user_id": "owner",
+            "source": "personal",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 2000,
+            "direction": "in",
+            "account_id": "checking"
+          },
+          {
+            "id": "coffee",
+            "user_id": "owner",
+            "source": "personal",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 5,
+            "direction": "out",
+            "account_id": "checking"
+          },
+          {
+            "id": "rent",
+            "user_id": "owner",
+            "source": "personal",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 800,
+            "direction": "out",
+            "account_id": "checking"
+          },
+          {
+            "id": "savings-in",
+            "user_id": "owner",
+            "source": "personal",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 100,
+            "direction": "in",
+            "account_id": "savings"
+          }
+        ],
+        "accountId": "checking",
+        "openingBalance": 250
+      },
+      "expected": 1445
+    },
+    {
+      "id": "account-no-entries",
+      "function": "computeAccountBalance",
+      "input": {
+        "entries": [],
+        "accountId": "missing"
+      },
+      "expected": 0
+    },
+    {
+      "id": "account-soft-delete",
+      "function": "computeAccountBalance",
+      "input": {
+        "entries": [
+          {
+            "id": "live",
+            "user_id": "owner",
+            "source": "personal",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 100,
+            "direction": "in",
+            "account_id": "checking"
+          },
+          {
+            "id": "del-in",
+            "user_id": "owner",
+            "source": "personal",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 500,
+            "direction": "in",
+            "account_id": "checking",
+            "deleted_at": "2026-02-01T00:00:00Z"
+          },
+          {
+            "id": "del-out",
+            "user_id": "owner",
+            "source": "personal",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 40,
+            "direction": "out",
+            "account_id": "checking",
+            "deleted_at": "2026-02-02T00:00:00Z"
+          }
+        ],
+        "accountId": "checking"
+      },
+      "expected": 100
+    },
+    {
+      "id": "account-transfer-paired",
+      "function": "computeAccountBalance",
+      "input": {
+        "entries": [
+          {
+            "id": "leg-out",
+            "user_id": "owner",
+            "source": "personal",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 200,
+            "direction": "out",
+            "account_id": "checking",
+            "transfer_pair_id": "t1"
+          },
+          {
+            "id": "leg-in",
+            "user_id": "owner",
+            "source": "personal",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 200,
+            "direction": "in",
+            "account_id": "savings",
+            "transfer_pair_id": "t1"
+          }
+        ],
+        "accountId": "savings"
+      },
+      "expected": 200
+    },
+    {
+      "id": "contact-you-gave",
+      "function": "computeContactBalance",
+      "input": {
+        "entries": [
+          {
+            "id": "gave",
+            "user_id": "owner",
+            "source": "ledger",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 300,
+            "direction": "in",
+            "contact_id": "c1"
+          }
+        ],
+        "contactId": "c1"
+      },
+      "expected": 300
+    },
+    {
+      "id": "contact-you-got",
+      "function": "computeContactBalance",
+      "input": {
+        "entries": [
+          {
+            "id": "got",
+            "user_id": "owner",
+            "source": "ledger",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 120,
+            "direction": "out",
+            "contact_id": "c1"
+          }
+        ],
+        "contactId": "c1"
+      },
+      "expected": -120
+    },
+    {
+      "id": "contact-net-with-deleted-and-other",
+      "function": "computeContactBalance",
+      "input": {
+        "entries": [
+          {
+            "id": "g1",
+            "user_id": "owner",
+            "source": "ledger",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 300,
+            "direction": "in",
+            "contact_id": "c1"
+          },
+          {
+            "id": "g2",
+            "user_id": "owner",
+            "source": "ledger",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 120,
+            "direction": "out",
+            "contact_id": "c1"
+          },
+          {
+            "id": "del",
+            "user_id": "owner",
+            "source": "ledger",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 999,
+            "direction": "in",
+            "contact_id": "c1",
+            "deleted_at": "2026-03-01T00:00:00Z"
+          },
+          {
+            "id": "other",
+            "user_id": "owner",
+            "source": "ledger",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 700,
+            "direction": "in",
+            "contact_id": "c2"
+          }
+        ],
+        "contactId": "c1"
+      },
+      "expected": 180
+    },
+    {
+      "id": "split-payer-and-member",
+      "function": "computeSplitNet",
+      "input": {
+        "expenses": [
+          {
+            "payer_user_id": "alice",
+            "split_rule": "equal",
+            "id": "dinner",
+            "amount": 100,
+            "currency": "USD"
+          }
+        ],
+        "shares": [
+          {
+            "paid_amount": 100,
+            "id": "a",
+            "split_expense_id": "dinner",
+            "user_id": "alice",
+            "share_amount": 50,
+            "currency": "USD"
+          },
+          {
+            "paid_amount": 0,
+            "id": "b",
+            "split_expense_id": "dinner",
+            "user_id": "bob",
+            "share_amount": 50,
+            "currency": "USD"
+          }
+        ],
+        "settlements": [],
+        "memberId": "alice",
+        "currency": "USD"
+      },
+      "expected": 50
+    },
+    {
+      "id": "split-member-negative",
+      "function": "computeSplitNet",
+      "input": {
+        "expenses": [
+          {
+            "payer_user_id": "alice",
+            "split_rule": "equal",
+            "id": "dinner",
+            "amount": 100,
+            "currency": "USD"
+          }
+        ],
+        "shares": [
+          {
+            "paid_amount": 100,
+            "id": "a",
+            "split_expense_id": "dinner",
+            "user_id": "alice",
+            "share_amount": 50,
+            "currency": "USD"
+          },
+          {
+            "paid_amount": 0,
+            "id": "b",
+            "split_expense_id": "dinner",
+            "user_id": "bob",
+            "share_amount": 50,
+            "currency": "USD"
+          }
+        ],
+        "settlements": [],
+        "memberId": "bob",
+        "currency": "USD"
+      },
+      "expected": -50
+    },
+    {
+      "id": "split-rule-equal",
+      "function": "computeSplitNet",
+      "input": {
+        "expenses": [
+          {
+            "payer_user_id": "alice",
+            "split_rule": "equal",
+            "id": "e",
+            "amount": 100,
+            "currency": "USD"
+          }
+        ],
+        "shares": [
+          {
+            "paid_amount": 100,
+            "id": "p",
+            "split_expense_id": "e",
+            "user_id": "alice",
+            "share_amount": 60,
+            "currency": "USD"
+          },
+          {
+            "paid_amount": 0,
+            "id": "o",
+            "split_expense_id": "e",
+            "user_id": "bob",
+            "share_amount": 40,
+            "currency": "USD"
+          }
+        ],
+        "settlements": [],
+        "memberId": "alice",
+        "currency": "USD"
+      },
+      "expected": 40
+    },
+    {
+      "id": "split-rule-exact",
+      "function": "computeSplitNet",
+      "input": {
+        "expenses": [
+          {
+            "payer_user_id": "alice",
+            "split_rule": "exact",
+            "id": "e",
+            "amount": 100,
+            "currency": "USD"
+          }
+        ],
+        "shares": [
+          {
+            "paid_amount": 100,
+            "id": "p",
+            "split_expense_id": "e",
+            "user_id": "alice",
+            "share_amount": 75,
+            "currency": "USD"
+          },
+          {
+            "paid_amount": 0,
+            "id": "o",
+            "split_expense_id": "e",
+            "user_id": "bob",
+            "share_amount": 25,
+            "currency": "USD"
+          }
+        ],
+        "settlements": [],
+        "memberId": "alice",
+        "currency": "USD"
+      },
+      "expected": 25
+    },
+    {
+      "id": "split-rule-shares",
+      "function": "computeSplitNet",
+      "input": {
+        "expenses": [
+          {
+            "payer_user_id": "alice",
+            "split_rule": "shares",
+            "id": "e",
+            "amount": 100,
+            "currency": "USD"
+          }
+        ],
+        "shares": [
+          {
+            "paid_amount": 100,
+            "id": "p",
+            "split_expense_id": "e",
+            "user_id": "alice",
+            "share_amount": 80,
+            "currency": "USD"
+          },
+          {
+            "paid_amount": 0,
+            "id": "o",
+            "split_expense_id": "e",
+            "user_id": "bob",
+            "share_amount": 20,
+            "currency": "USD"
+          }
+        ],
+        "settlements": [],
+        "memberId": "alice",
+        "currency": "USD"
+      },
+      "expected": 20
+    },
+    {
+      "id": "split-rule-percent",
+      "function": "computeSplitNet",
+      "input": {
+        "expenses": [
+          {
+            "payer_user_id": "alice",
+            "split_rule": "percent",
+            "id": "e",
+            "amount": 100,
+            "currency": "USD"
+          }
+        ],
+        "shares": [
+          {
+            "paid_amount": 100,
+            "id": "p",
+            "split_expense_id": "e",
+            "user_id": "alice",
+            "share_amount": 90,
+            "currency": "USD"
+          },
+          {
+            "paid_amount": 0,
+            "id": "o",
+            "split_expense_id": "e",
+            "user_id": "bob",
+            "share_amount": 10,
+            "currency": "USD"
+          }
+        ],
+        "settlements": [],
+        "memberId": "alice",
+        "currency": "USD"
+      },
+      "expected": 10
+    },
+    {
+      "id": "split-full-settlement",
+      "function": "computeSplitNet",
+      "input": {
+        "expenses": [
+          {
+            "payer_user_id": "alice",
+            "split_rule": "equal",
+            "id": "dinner",
+            "amount": 100,
+            "currency": "USD"
+          }
+        ],
+        "shares": [
+          {
+            "paid_amount": 100,
+            "id": "a",
+            "split_expense_id": "dinner",
+            "user_id": "alice",
+            "share_amount": 50,
+            "currency": "USD"
+          },
+          {
+            "paid_amount": 0,
+            "id": "b",
+            "split_expense_id": "dinner",
+            "user_id": "bob",
+            "share_amount": 50,
+            "currency": "USD"
+          }
+        ],
+        "settlements": [
+          {
+            "id": "s",
+            "from_user_id": "bob",
+            "to_user_id": "alice",
+            "amount": 50,
+            "currency": "USD"
+          }
+        ],
+        "memberId": "alice",
+        "currency": "USD"
+      },
+      "expected": 0
+    },
+    {
+      "id": "split-partial-settlement",
+      "function": "computeSplitNet",
+      "input": {
+        "expenses": [
+          {
+            "payer_user_id": "alice",
+            "split_rule": "equal",
+            "id": "dinner",
+            "amount": 100,
+            "currency": "USD"
+          }
+        ],
+        "shares": [
+          {
+            "paid_amount": 100,
+            "id": "a",
+            "split_expense_id": "dinner",
+            "user_id": "alice",
+            "share_amount": 50,
+            "currency": "USD"
+          },
+          {
+            "paid_amount": 0,
+            "id": "b",
+            "split_expense_id": "dinner",
+            "user_id": "bob",
+            "share_amount": 50,
+            "currency": "USD"
+          }
+        ],
+        "settlements": [
+          {
+            "id": "s",
+            "from_user_id": "bob",
+            "to_user_id": "alice",
+            "amount": 20,
+            "currency": "USD"
+          }
+        ],
+        "memberId": "bob",
+        "currency": "USD"
+      },
+      "expected": -30
+    },
+    {
+      "id": "split-contact-member",
+      "function": "computeSplitNet",
+      "input": {
+        "expenses": [
+          {
+            "payer_user_id": "alice",
+            "split_rule": "equal",
+            "id": "dinner",
+            "amount": 100,
+            "currency": "USD"
+          }
+        ],
+        "shares": [
+          {
+            "paid_amount": 0,
+            "id": "c",
+            "split_expense_id": "dinner",
+            "contact_id": "contact-1",
+            "share_amount": 25,
+            "currency": "USD"
+          }
+        ],
+        "settlements": [],
+        "memberId": "contact-1",
+        "currency": "USD"
+      },
+      "expected": -25
+    },
+    {
+      "id": "split-ignores-deleted-expense",
+      "function": "computeSplitNet",
+      "input": {
+        "expenses": [
+          {
+            "payer_user_id": "alice",
+            "split_rule": "equal",
+            "id": "deleted",
+            "amount": 500,
+            "currency": "USD",
+            "deleted_at": "2026-04-01T00:00:00Z"
+          }
+        ],
+        "shares": [
+          {
+            "paid_amount": 0,
+            "id": "ds",
+            "split_expense_id": "deleted",
+            "user_id": "bob",
+            "share_amount": 500,
+            "currency": "USD"
+          }
+        ],
+        "settlements": [],
+        "memberId": "bob",
+        "currency": "USD"
+      },
+      "expected": 0
+    },
+    {
+      "id": "split-multicurrency-usd",
+      "function": "computeSplitNet",
+      "input": {
+        "expenses": [
+          {
+            "payer_user_id": "alice",
+            "split_rule": "equal",
+            "id": "usd",
+            "amount": 100,
+            "currency": "USD"
+          },
+          {
+            "payer_user_id": "alice",
+            "split_rule": "equal",
+            "id": "inr",
+            "amount": 1000,
+            "currency": "INR"
+          }
+        ],
+        "shares": [
+          {
+            "paid_amount": 100,
+            "id": "ua",
+            "split_expense_id": "usd",
+            "user_id": "alice",
+            "share_amount": 50,
+            "currency": "USD"
+          },
+          {
+            "paid_amount": 1000,
+            "id": "ia",
+            "split_expense_id": "inr",
+            "user_id": "alice",
+            "share_amount": 500,
+            "currency": "INR"
+          }
+        ],
+        "settlements": [
+          {
+            "id": "us",
+            "from_user_id": "bob",
+            "to_user_id": "alice",
+            "amount": 10,
+            "currency": "USD"
+          },
+          {
+            "id": "is",
+            "from_user_id": "bob",
+            "to_user_id": "alice",
+            "amount": 100,
+            "currency": "INR"
+          }
+        ],
+        "memberId": "alice",
+        "currency": "USD"
+      },
+      "expected": 40
+    },
+    {
+      "id": "split-multicurrency-inr",
+      "function": "computeSplitNet",
+      "input": {
+        "expenses": [
+          {
+            "payer_user_id": "alice",
+            "split_rule": "equal",
+            "id": "usd",
+            "amount": 100,
+            "currency": "USD"
+          },
+          {
+            "payer_user_id": "alice",
+            "split_rule": "equal",
+            "id": "inr",
+            "amount": 1000,
+            "currency": "INR"
+          }
+        ],
+        "shares": [
+          {
+            "paid_amount": 100,
+            "id": "ua",
+            "split_expense_id": "usd",
+            "user_id": "alice",
+            "share_amount": 50,
+            "currency": "USD"
+          },
+          {
+            "paid_amount": 1000,
+            "id": "ia",
+            "split_expense_id": "inr",
+            "user_id": "alice",
+            "share_amount": 500,
+            "currency": "INR"
+          }
+        ],
+        "settlements": [
+          {
+            "id": "us",
+            "from_user_id": "bob",
+            "to_user_id": "alice",
+            "amount": 10,
+            "currency": "USD"
+          },
+          {
+            "id": "is",
+            "from_user_id": "bob",
+            "to_user_id": "alice",
+            "amount": 100,
+            "currency": "INR"
+          }
+        ],
+        "memberId": "alice",
+        "currency": "INR"
+      },
+      "expected": 400
+    },
+    {
+      "id": "split-inferred-single-currency",
+      "function": "computeSplitNet",
+      "input": {
+        "expenses": [
+          {
+            "payer_user_id": "alice",
+            "split_rule": "equal",
+            "id": "dinner",
+            "amount": 100,
+            "currency": "USD"
+          }
+        ],
+        "shares": [
+          {
+            "paid_amount": 100,
+            "id": "a",
+            "split_expense_id": "dinner",
+            "user_id": "alice",
+            "share_amount": 50,
+            "currency": "USD"
+          },
+          {
+            "paid_amount": 0,
+            "id": "b",
+            "split_expense_id": "dinner",
+            "user_id": "bob",
+            "share_amount": 50,
+            "currency": "USD"
+          }
+        ],
+        "settlements": [],
+        "memberId": "alice"
+      },
+      "expected": 50
+    },
+    {
+      "id": "split-refuses-mixed-currency-inference",
+      "function": "computeSplitNet",
+      "input": {
+        "expenses": [
+          {
+            "payer_user_id": "alice",
+            "split_rule": "equal",
+            "id": "usd",
+            "amount": 100,
+            "currency": "USD"
+          },
+          {
+            "payer_user_id": "alice",
+            "split_rule": "equal",
+            "id": "inr",
+            "amount": 1000,
+            "currency": "INR"
+          }
+        ],
+        "shares": [
+          {
+            "paid_amount": 100,
+            "id": "ua",
+            "split_expense_id": "usd",
+            "user_id": "alice",
+            "share_amount": 50,
+            "currency": "USD"
+          },
+          {
+            "paid_amount": 1000,
+            "id": "ia",
+            "split_expense_id": "inr",
+            "user_id": "alice",
+            "share_amount": 500,
+            "currency": "INR"
+          }
+        ],
+        "settlements": [],
+        "memberId": "alice"
+      },
+      "throws": true,
+      "messageContains": "multiple currencies",
+      "message": "computeSplitNet cannot net multiple currencies (INR, USD); pass an explicit currency"
+    },
+    {
+      "id": "simplify-greedy",
+      "function": "simplifyDebts",
+      "input": {
+        "balances": [
+          {
+            "fromUserId": "bob",
+            "toUserId": "alice",
+            "amount": 10,
+            "currency": "USD"
+          },
+          {
+            "fromUserId": "carol",
+            "toUserId": "alice",
+            "amount": 40,
+            "currency": "USD"
+          },
+          {
+            "fromUserId": "bob",
+            "toUserId": "dave",
+            "amount": 20,
+            "currency": "USD"
+          },
+          {
+            "fromUserId": "carol",
+            "toUserId": "dave",
+            "amount": 10,
+            "currency": "USD"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "fromUserId": "carol",
+          "toUserId": "alice",
+          "amount": 50,
+          "currency": "USD"
+        },
+        {
+          "fromUserId": "bob",
+          "toUserId": "dave",
+          "amount": 30,
+          "currency": "USD"
+        }
+      ]
+    },
+    {
+      "id": "simplify-signed-net",
+      "function": "simplifyDebts",
+      "input": {
+        "balances": [
+          {
+            "userId": "bob",
+            "amount": -10.104,
+            "currency": "USD"
+          },
+          {
+            "userId": "alice",
+            "amount": 10.104,
+            "currency": "USD"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "fromUserId": "bob",
+          "toUserId": "alice",
+          "amount": 10.1,
+          "currency": "USD"
+        }
+      ]
+    },
+    {
+      "id": "simplify-floating-dust",
+      "function": "simplifyDebts",
+      "input": {
+        "balances": [
+          {
+            "userId": "bob",
+            "amount": -0.3,
+            "currency": "USD"
+          },
+          {
+            "userId": "alice",
+            "amount": 0.30000000000000004,
+            "currency": "USD"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "fromUserId": "bob",
+          "toUserId": "alice",
+          "amount": 0.3,
+          "currency": "USD"
+        }
+      ]
+    },
+    {
+      "id": "simplify-never-crosses-currency",
+      "function": "simplifyDebts",
+      "input": {
+        "balances": [
+          {
+            "fromUserId": "bob",
+            "toUserId": "alice",
+            "amount": 500,
+            "currency": "INR"
+          },
+          {
+            "fromUserId": "bob",
+            "toUserId": "alice",
+            "amount": 5,
+            "currency": "USD"
+          },
+          {
+            "fromUserId": "carol",
+            "toUserId": "alice",
+            "amount": 300,
+            "currency": "INR"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "fromUserId": "bob",
+          "toUserId": "alice",
+          "amount": 500,
+          "currency": "INR"
+        },
+        {
+          "fromUserId": "carol",
+          "toUserId": "alice",
+          "amount": 300,
+          "currency": "INR"
+        },
+        {
+          "fromUserId": "bob",
+          "toUserId": "alice",
+          "amount": 5,
+          "currency": "USD"
+        }
+      ]
+    },
+    {
+      "id": "simplify-below-threshold",
+      "function": "simplifyDebts",
+      "input": {
+        "balances": [
+          {
+            "userId": "bob",
+            "amount": -0.01,
+            "currency": "USD"
+          },
+          {
+            "userId": "alice",
+            "amount": 0.01,
+            "currency": "USD"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "id": "convert-through-usd",
+      "function": "convertToDisplay",
+      "input": {
+        "amountByCurrency": {
+          "USD": 100,
+          "INR": 830
+        },
+        "rates": {
+          "USD": {
+            "rateToUsd": 1,
+            "asOf": "2026-01-01",
+            "estimated": false
+          },
+          "INR": {
+            "rateToUsd": 83,
+            "asOf": "2026-01-01",
+            "estimated": false
+          },
+          "EUR": {
+            "rateToUsd": 0.92,
+            "asOf": "2026-01-01",
+            "estimated": false
+          }
+        },
+        "displayCurrency": "EUR"
+      },
+      "expected": {
+        "value": 101.2,
+        "estimated": false
+      }
+    },
+    {
+      "id": "convert-estimated-source",
+      "function": "convertToDisplay",
+      "input": {
+        "amountByCurrency": {
+          "USD": 100,
+          "INR": 830
+        },
+        "rates": {
+          "USD": {
+            "rateToUsd": 1,
+            "asOf": "2026-01-01",
+            "estimated": false
+          },
+          "INR": {
+            "rateToUsd": 83,
+            "asOf": "2025-12-28",
+            "estimated": true
+          },
+          "EUR": {
+            "rateToUsd": 0.92,
+            "asOf": "2026-01-01",
+            "estimated": false
+          }
+        },
+        "displayCurrency": "EUR"
+      },
+      "expected": {
+        "value": 101.2,
+        "estimated": true
+      }
+    },
+    {
+      "id": "convert-usd-base-without-snapshot",
+      "function": "convertToDisplay",
+      "input": {
+        "amountByCurrency": {
+          "USD": 42
+        },
+        "rates": {},
+        "displayCurrency": "USD"
+      },
+      "expected": {
+        "value": 42,
+        "estimated": false
+      }
+    },
+    {
+      "id": "convert-refuses-missing-rate",
+      "function": "convertToDisplay",
+      "input": {
+        "amountByCurrency": {
+          "INR": 100
+        },
+        "rates": {},
+        "displayCurrency": "USD"
+      },
+      "throws": true,
+      "messageContains": "INR",
+      "message": "Missing historical exchange rate for INR"
+    },
+    {
+      "id": "group-by-currency",
+      "function": "groupBalancesByCurrency",
+      "input": {
+        "entries": [
+          {
+            "id": "usd-in",
+            "user_id": "owner",
+            "source": "personal",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 100,
+            "direction": "in"
+          },
+          {
+            "id": "usd-out",
+            "user_id": "owner",
+            "source": "personal",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 30,
+            "direction": "out"
+          },
+          {
+            "id": "inr-in",
+            "user_id": "owner",
+            "source": "personal",
+            "currency": "INR",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 5000,
+            "direction": "in"
+          },
+          {
+            "id": "inr-out",
+            "user_id": "owner",
+            "source": "personal",
+            "currency": "INR",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 2000,
+            "direction": "out"
+          },
+          {
+            "id": "del",
+            "user_id": "owner",
+            "source": "personal",
+            "currency": "EUR",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 700,
+            "direction": "in",
+            "deleted_at": "2026-05-01T00:00:00Z"
+          }
+        ]
+      },
+      "expected": {
+        "USD": 70,
+        "INR": 3000
+      }
+    },
+    {
+      "id": "group-zero-currency-retained",
+      "function": "groupBalancesByCurrency",
+      "input": {
+        "entries": [
+          {
+            "id": "in",
+            "user_id": "owner",
+            "source": "personal",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 10,
+            "direction": "in"
+          },
+          {
+            "id": "out",
+            "user_id": "owner",
+            "source": "personal",
+            "currency": "USD",
+            "fx_rate_to_usd": 1,
+            "date": "2026-01-01",
+            "amount": 10,
+            "direction": "out"
+          }
+        ]
+      },
+      "expected": {
+        "USD": 0
+      }
+    },
+    {
+      "id": "group-empty",
+      "function": "groupBalancesByCurrency",
+      "input": {
+        "entries": []
+      },
+      "expected": {}
+    }
+  ]
+}
