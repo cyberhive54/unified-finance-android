@@ -1,0 +1,4 @@
+# Copy to android/local.properties (gitignored). Never commit real values.
+sdk.dir=C\:\\Users\\<you>\\AppData\\Local\\Android\\Sdk
+supabase.url=https://<your-project>.supabase.co
+supabase.anonKey=<publishable-or-anon-key>

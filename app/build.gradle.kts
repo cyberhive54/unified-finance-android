@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -6,10 +7,15 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Secrets stay in gitignored local.properties. Anon/publishable key is public by design;
+// no service-role key is ever exposed to the app.
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun buildConfigString(value: String) = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+
 android {
     namespace = "com.ezfinance.app"
-    // Temporary: compileSdk 34 is installed locally. Locked decision (§12d) is 35+,
-    // installed manually by the user. Upgrade when that platform is available.
     // AGP 9.5 supports API 37; locked 2026 libraries require compileSdk 36-37.
     compileSdk = 37
     // Compose 1.13 AARs declare minCompileMinorSdk=1 (SDK 37.1).
@@ -22,6 +28,16 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField(
+            "String",
+            "SUPABASE_URL",
+            buildConfigString(localProperties.getProperty("supabase.url", System.getenv("SUPABASE_URL") ?: "")),
+        )
+        buildConfigField(
+            "String",
+            "SUPABASE_ANON_KEY",
+            buildConfigString(localProperties.getProperty("supabase.anonKey", System.getenv("SUPABASE_ANON_KEY") ?: "")),
+        )
     }
 
     buildTypes {
@@ -43,6 +59,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
