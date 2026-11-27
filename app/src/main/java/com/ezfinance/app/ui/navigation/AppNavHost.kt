@@ -28,8 +28,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ezfinance.app.data.repository.AccountsRepository
 import com.ezfinance.app.ui.common.GlassSurface
 import com.ezfinance.app.ui.common.Pressable
+import com.ezfinance.app.ui.feature.accounts.AccountsScreen
+import com.ezfinance.app.ui.feature.accounts.AccountsViewModel
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
@@ -131,7 +135,9 @@ fun AppNavHost(
         ) {
             composable(Routes.OVERVIEW) { ModulePlaceholder(Routes.label(Routes.OVERVIEW)) }
             composable(Routes.TRANSACTIONS) { ModulePlaceholder(Routes.label(Routes.TRANSACTIONS)) }
-            composable(Routes.ACCOUNTS) { ModulePlaceholder(Routes.label(Routes.ACCOUNTS)) }
+            composable(Routes.ACCOUNTS) {
+                AccountsScreen(viewModel { AccountsViewModel(AccountsRepository()) })
+            }
             composable(Routes.GROUPS) { ModulePlaceholder(Routes.label(Routes.GROUPS)) }
             composable(Routes.SETTINGS) { ModulePlaceholder(Routes.label(Routes.SETTINGS)) }
         }

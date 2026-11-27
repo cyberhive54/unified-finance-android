@@ -1,0 +1,126 @@
+package com.ezfinance.app.data.repository
+
+import com.ezfinance.app.data.SupabaseProvider
+import com.ezfinance.app.data.model.AccountInsert
+import com.ezfinance.app.data.model.AccountRow
+import com.ezfinance.app.data.model.LedgerEntryRow
+import com.ezfinance.app.domain.BalanceEngine
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Order
+
+data class Account(
+    val id: String,
+    val name: String,
+    val type: String,
+    val currency: String,
+    val openingBalance: Double,
+    val balance: Double,
+    val institution: String?,
+    val isActive: Boolean,
+)
+
+data class AccountsSnapshot(
+    val accounts: List<Account>,
+    val totalByCurrency: Map<String, Double>,
+)
+
+/** Seam for JVM tests; the real source is RLS-scoped through the signed-in user. */
+interface AccountsDataSource {
+    suspend fun listAccounts(userId: String): List<AccountRow>
+    suspend fun listPersonalEntries(userId: String): List<LedgerEntryRow>
+    suspend fun createAccount(row: AccountInsert): AccountRow
+}
+
+class SupabaseAccountsDataSource : AccountsDataSource {
+    private val postgrest get() = SupabaseProvider.client.postgrest
+
+    override suspend fun listAccounts(userId: String): List<AccountRow> = postgrest["money_accounts"]
+        .select {
+            filter { eq("user_id", userId) }
+            order("created_at", Order.ASCENDING)
+        }.decodeList<AccountRow>()
+
+    override suspend fun listPersonalEntries(userId: String): List<LedgerEntryRow> = postgrest["ledger_entries"]
+        .select {
+            filter {
+                eq("user_id", userId)
+                eq("source", "personal")
+            }
+            order("date", Order.DESCENDING)
+        }.decodeList<LedgerEntryRow>()
+
+    override suspend fun createAccount(row: AccountInsert): AccountRow = postgrest["money_accounts"]
+        .insert(row) { select() }
+        .decodeSingle<AccountRow>()
+}
+
+data class AccountInput(
+    val name: String,
+    val type: String,
+    val currency: String,
+    val openingBalance: Double,
+    val institution: String? = null,
+)
+
+private val ACCOUNT_TYPES = setOf("checking", "savings", "cash", "credit", "investment", "other")
+
+fun validateAccountInput(name: String, type: String, currency: String): String? = when {
+    name.isBlank() -> "Name is required"
+    name.length > 80 -> "Name must be 80 characters or fewer"
+    type !in ACCOUNT_TYPES -> "Choose a valid account type"
+    currency.isBlank() || currency.length !in 3..3 -> "Currency must be a 3-letter code"
+    else -> null
+}
+
+/** Pure projection used by both the app and the repository unit tests. */
+fun buildAccountsSnapshot(rows: List<AccountRow>, entries: List<LedgerEntryRow>): AccountsSnapshot {
+    val domainEntries = entries.map { it.toDomain() }
+    val accounts = rows.map { row ->
+        Account(
+            id = row.id,
+            name = row.name,
+            type = row.type,
+            currency = row.currency,
+            openingBalance = row.openingBalance,
+            balance = BalanceEngine.computeAccountBalance(domainEntries, row.id, row.openingBalance),
+            institution = row.institution,
+            isActive = row.isActive,
+        )
+    }
+    return AccountsSnapshot(
+        accounts = accounts,
+        totalByCurrency = accounts.groupBy { it.currency }
+            .mapValues { (_, list) -> list.fold(0.0) { sum, account -> sum + account.balance } },
+    )
+}
+
+class AccountsRepository(
+    private val source: AccountsDataSource = SupabaseAccountsDataSource(),
+    private val userIdProvider: () -> String = {
+        SupabaseProvider.client.auth.currentUserOrNull()?.id ?: error("Sign in to manage accounts")
+    },
+) {
+
+    private fun userId(): String = userIdProvider()
+
+    suspend fun load(): Result<AccountsSnapshot> = runCatching {
+        val id = userId()
+        buildAccountsSnapshot(source.listAccounts(id), source.listPersonalEntries(id))
+    }
+
+    suspend fun create(input: AccountInput): Result<Account> = runCatching {
+        validateAccountInput(input.name, input.type, input.currency)?.let { error(it) }
+        val row = source.createAccount(
+            AccountInsert(
+                userId = userId(),
+                name = input.name.trim(),
+                type = input.type,
+                currency = input.currency.trim().uppercase(),
+                openingBalance = input.openingBalance,
+                institution = input.institution?.takeIf { it.isNotBlank() },
+            ),
+        )
+        buildAccountsSnapshot(listOf(row), emptyList()).accounts.first()
+    }
+}

@@ -1,0 +1,95 @@
+package com.ezfinance.app.ui.feature.accounts
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.ezfinance.app.data.repository.Account
+import com.ezfinance.app.ui.common.EZButton
+import com.ezfinance.app.ui.common.EZCard
+import com.ezfinance.app.ui.common.EZErrorState
+import com.ezfinance.app.ui.common.EZField
+import com.ezfinance.app.ui.common.EZSkeleton
+import java.util.Locale
+
+private fun money(value: Double, currency: String): String =
+    String.format(Locale.US, "%s %,.2f", currency, value)
+
+@Composable
+private fun AccountCard(account: Account) {
+    EZCard {
+        Text(account.name, style = MaterialTheme.typography.titleMedium)
+        Text(
+            "${account.type.replace('_', ' ')} · ${account.currency}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            money(account.balance, account.currency),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+private fun CreateAccountForm(state: AccountsUiState, viewModel: AccountsViewModel) {
+    EZCard {
+        Text("New account", style = MaterialTheme.typography.titleMedium)
+        EZField("Name", state.name, viewModel::onNameChange, error = state.formError)
+        EZField("Type (checking/savings/cash/credit/investment/other)", state.type, viewModel::onTypeChange)
+        EZField("Currency (e.g. USD)", state.currency, viewModel::onCurrencyChange)
+        EZField("Opening balance", state.opening, viewModel::onOpeningChange, error = state.formError)
+        state.formError?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+        }
+        EZButton("Save account", viewModel::create, enabled = !state.isSaving)
+        TextButton(onClick = viewModel::closeCreate, modifier = Modifier.fillMaxWidth()) {
+            Text("Cancel")
+        }
+    }
+}
+
+@Composable
+fun AccountsScreen(viewModel: AccountsViewModel, modifier: Modifier = Modifier) {
+    val state by viewModel.uiState.collectAsState()
+    LaunchedEffect(Unit) { viewModel.load() }
+
+    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            Text("Accounts", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = viewModel::openCreate) { Text("Add") }
+        }
+
+        when {
+            state.isLoading -> EZSkeleton(rows = 4)
+            state.error != null -> EZErrorState(message = state.error!!, onRetry = viewModel::load)
+            state.accounts.isEmpty() -> {
+                Text("No accounts yet.", style = MaterialTheme.typography.bodyMedium)
+                EZButton("Add your first account", viewModel::openCreate)
+            }
+            else -> LazyColumn(Modifier.fillMaxSize().weight(1f)) {
+                items(state.accounts, key = { it.id }) { account -> AccountCard(account) }
+            }
+        }
+
+        if (state.showCreate) CreateAccountForm(state, viewModel)
+    }
+}
