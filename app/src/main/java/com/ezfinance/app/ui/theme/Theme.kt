@@ -28,6 +28,8 @@ data class AppColors(
     val glass: Color,
     val onGlass: Color,
     val chartSecondary: Color,
+    val shimmerBase: Color,
+    val shimmerLine: Color,
 )
 
 val LocalAppColors = staticCompositionLocalOf { appColors(PaletteTokens.forestLight) }
@@ -42,6 +44,8 @@ private fun appColors(t: EZColors) = AppColors(
     glass = t.glass,
     onGlass = t.text,
     chartSecondary = t.chartSecondary ?: t.accent,
+    shimmerBase = t.accentSoft,
+    shimmerLine = t.border,
 )
 
 private fun scheme(t: EZColors, dark: Boolean): ColorScheme {
