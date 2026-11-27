@@ -4,13 +4,13 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.ezfinance.app.data.SupabaseProvider
 import com.ezfinance.app.ui.feature.auth.AuthGuard
 import com.ezfinance.app.ui.feature.auth.AuthScreen
+import com.ezfinance.app.ui.navigation.AppNavHost
 import com.ezfinance.app.ui.theme.EZFinanceTheme
 import com.ezfinance.app.ui.theme.ThemePreferences
 import com.ezfinance.app.ui.theme.ThemeStore
@@ -40,8 +40,7 @@ class MainActivity : ComponentActivity() {
 
             EZFinanceTheme(preferences = preferences) {
                 AuthGuard(initialScreen = if (isResetLink) AuthScreen.RESET else AuthScreen.SIGN_IN) {
-                    // Task 5 replaces this with the authenticated navigation shell.
-                    Text("Authenticated — app shell arrives in Task 5")
+                    AppNavHost()
                 }
             }
         }
