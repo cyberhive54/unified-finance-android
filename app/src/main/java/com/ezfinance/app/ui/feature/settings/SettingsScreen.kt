@@ -56,7 +56,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text("Settings", style = MaterialTheme.typography.headlineMedium)
+            Text("Settings", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
         }
 
         item {

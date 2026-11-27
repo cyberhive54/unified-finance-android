@@ -118,7 +118,7 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            Text("Transactions", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            Text("Transactions", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
             TextButton(onClick = viewModel::openAdd) { Text("Add") }
         }
 

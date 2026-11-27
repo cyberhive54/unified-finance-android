@@ -89,7 +89,7 @@ fun GroupsScreen(viewModel: GroupsViewModel, modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            Text("Groups", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            Text("Groups", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
         }
         Text(
             "Group nets and settle-up suggestions. Invite/join is deferred to a later slice.",

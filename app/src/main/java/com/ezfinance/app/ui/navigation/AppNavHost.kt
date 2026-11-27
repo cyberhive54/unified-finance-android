@@ -82,7 +82,14 @@ private fun GlassAppScaffold(
 ) {
     val backdrop = rememberLayerBackdrop()
     Box(modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) { content() }
+        // Paint the theme canvas; otherwise the white Activity window shows
+        // through in dark mode while the cards are dark.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .layerBackdrop(backdrop),
+        ) { content() }
         GlassSurface(
             backdrop = backdrop,
             modifier = Modifier

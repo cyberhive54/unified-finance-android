@@ -74,7 +74,7 @@ fun AccountsScreen(viewModel: AccountsViewModel, modifier: Modifier = Modifier) 
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            Text("Accounts", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            Text("Accounts", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
             TextButton(onClick = viewModel::openCreate) { Text("Add") }
         }
 
