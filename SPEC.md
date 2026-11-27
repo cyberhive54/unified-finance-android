@@ -1,6 +1,8 @@
 # Spec: EZfinance Android app — slice 1 (core)
 
-Skills loaded: `interview-me`, `apple-design`, `spec-driven-development`, `planning-and-task-breakdown`.
+Skills loaded: `interview-me`, `apple-design`, `spec-driven-development`, `planning-and-task-breakdown`,
+`compose-visuals-footguns` (production-mined Compose glass/visual traps), `ios-to-android` (official
+Android org, iOS→Compose visual parity), `mobile-android-design` (Material 3 + Compose patterns).
 Decisions source: `project planning/unified-finance-plan.md` §12b/§12c, `AGENTS.md` §8.
 
 ## Objective
