@@ -1,0 +1,84 @@
+package com.ezfinance.app.ui.theme
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.themeDataStore: DataStore<Preferences> by preferencesDataStore(name = "ezfinance_theme")
+
+/** SYSTEM follows the OS and updates live, as locked in DESIGN.md §2. */
+enum class ThemeMode { LIGHT, DARK, SYSTEM }
+
+data class ThemePreferences(
+    val palette: Palette = Palette.FOREST,
+    val mode: ThemeMode = ThemeMode.SYSTEM,
+    val amoled: Boolean = false,
+    val reduceMotion: Boolean = false,
+    val reduceTransparency: Boolean = false,
+)
+
+/** Pure resolution helpers: no Android types, so they are JVM-unit-testable. */
+fun resolveDark(mode: ThemeMode, systemInDarkTheme: Boolean): Boolean = when (mode) {
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+    ThemeMode.SYSTEM -> systemInDarkTheme
+}
+
+/** AMOLED is a dark-only modifier, never a seventh mode (DESIGN.md §2). */
+fun resolveTokens(
+    palette: Palette,
+    mode: ThemeMode,
+    systemInDarkTheme: Boolean,
+    amoled: Boolean,
+): EZColors {
+    val dark = resolveDark(mode, systemInDarkTheme)
+    return PaletteTokens.get(palette, dark, dark && amoled)
+}
+
+fun parsePalette(value: String?): Palette = runCatching { value?.let(Palette::valueOf) }.getOrNull() ?: Palette.FOREST
+
+fun parseMode(value: String?): ThemeMode = runCatching { value?.let(ThemeMode::valueOf) }.getOrNull() ?: ThemeMode.SYSTEM
+
+private object Keys {
+    val PALETTE = stringPreferencesKey("palette")
+    val MODE = stringPreferencesKey("mode")
+    val AMOLED = booleanPreferencesKey("amoled")
+    val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
+    val REDUCE_TRANSPARENCY = booleanPreferencesKey("reduce_transparency")
+}
+
+/** Single owner of persisted theme state; no second state container. */
+class ThemeStore(private val context: Context) {
+
+    val preferences: Flow<ThemePreferences> = context.themeDataStore.data.map { prefs ->
+        ThemePreferences(
+            palette = parsePalette(prefs[Keys.PALETTE]),
+            mode = parseMode(prefs[Keys.MODE]),
+            amoled = prefs[Keys.AMOLED] ?: false,
+            reduceMotion = prefs[Keys.REDUCE_MOTION] ?: false,
+            reduceTransparency = prefs[Keys.REDUCE_TRANSPARENCY] ?: false,
+        )
+    }
+
+    suspend fun setPalette(palette: Palette) = edit { it[Keys.PALETTE] = palette.name }
+
+    suspend fun setMode(mode: ThemeMode) = edit { it[Keys.MODE] = mode.name }
+
+    suspend fun setAmoled(enabled: Boolean) = edit { it[Keys.AMOLED] = enabled }
+
+    suspend fun setReduceMotion(enabled: Boolean) = edit { it[Keys.REDUCE_MOTION] = enabled }
+
+    suspend fun setReduceTransparency(enabled: Boolean) = edit {
+        it[Keys.REDUCE_TRANSPARENCY] = enabled
+    }
+
+    private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        context.themeDataStore.edit(block)
+    }
+}

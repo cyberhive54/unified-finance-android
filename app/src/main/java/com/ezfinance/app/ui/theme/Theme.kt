@@ -1,0 +1,135 @@
+package com.ezfinance.app.ui.theme
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+/**
+ * App-owned colors that have no Material role (DESIGN.md §2 semantic tokens).
+ * Static is correct here: tokens change only on a theme switch and are read in
+ * many places, so a switch invalidates the subtree once instead of subscribing
+ * hundreds of readers.
+ */
+@Immutable
+data class AppColors(
+    val accent: Color,
+    val accentStrong: Color,
+    val accentSoft: Color,
+    val glass: Color,
+    val onGlass: Color,
+    val chartSecondary: Color,
+)
+
+val LocalAppColors = staticCompositionLocalOf { appColors(PaletteTokens.forestLight) }
+val LocalIsDarkTheme = staticCompositionLocalOf { false }
+val LocalReduceMotion = staticCompositionLocalOf { false }
+val LocalReduceTransparency = staticCompositionLocalOf { false }
+
+private fun appColors(t: EZColors) = AppColors(
+    accent = t.accent,
+    accentStrong = t.accentStrong,
+    accentSoft = t.accentSoft,
+    glass = t.glass,
+    onGlass = t.text,
+    chartSecondary = t.chartSecondary ?: t.accent,
+)
+
+private fun scheme(t: EZColors, dark: Boolean): ColorScheme {
+    val onAccent = t.onAccent
+    return if (dark) {
+        darkColorScheme(
+            primary = t.accent,
+            onPrimary = onAccent,
+            primaryContainer = t.accentSoft,
+            onPrimaryContainer = t.text,
+            secondary = t.accent,
+            onSecondary = onAccent,
+            secondaryContainer = t.accentSoft,
+            onSecondaryContainer = t.text,
+            tertiary = t.chartSecondary ?: t.accent,
+            onTertiary = onAccent,
+            tertiaryContainer = t.accentSoft,
+            onTertiaryContainer = t.text,
+            error = t.destructive,
+            onError = t.bg,
+            errorContainer = t.accentSoft,
+            onErrorContainer = t.text,
+            background = t.bg,
+            onBackground = t.text,
+            surface = t.surface,
+            onSurface = t.text,
+            surfaceVariant = t.accentSoft,
+            onSurfaceVariant = t.textMuted,
+            outline = t.border,
+            outlineVariant = t.border,
+        )
+    } else {
+        lightColorScheme(
+            primary = t.accent,
+            onPrimary = onAccent,
+            primaryContainer = t.accentSoft,
+            onPrimaryContainer = t.text,
+            secondary = t.accent,
+            onSecondary = onAccent,
+            secondaryContainer = t.accentSoft,
+            onSecondaryContainer = t.text,
+            tertiary = t.chartSecondary ?: t.accent,
+            onTertiary = onAccent,
+            tertiaryContainer = t.accentSoft,
+            onTertiaryContainer = t.text,
+            error = t.destructive,
+            onError = Color.White,
+            errorContainer = t.accentSoft,
+            onErrorContainer = t.text,
+            background = t.bg,
+            onBackground = t.text,
+            surface = t.surface,
+            onSurface = t.text,
+            surfaceVariant = t.accentSoft,
+            onSurfaceVariant = t.textMuted,
+            outline = t.border,
+            outlineVariant = t.border,
+        )
+    }
+}
+
+/** Locked radius scale: shell 14, cards 12, controls 8, small 4. */
+val EZFinanceShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(14.dp),
+    extraLarge = RoundedCornerShape(14.dp),
+)
+
+@Composable
+fun EZFinanceTheme(
+    preferences: ThemePreferences,
+    content: @Composable () -> Unit,
+) {
+    val dark = resolveDark(preferences.mode, isSystemInDarkTheme())
+    val tokens = PaletteTokens.get(preferences.palette, dark, dark && preferences.amoled)
+    CompositionLocalProvider(
+        LocalAppColors provides appColors(tokens),
+        LocalIsDarkTheme provides dark,
+        LocalReduceMotion provides preferences.reduceMotion,
+        LocalReduceTransparency provides preferences.reduceTransparency,
+    ) {
+        MaterialTheme(
+            colorScheme = scheme(tokens, dark),
+            typography = EZFinanceTypography,
+            shapes = EZFinanceShapes,
+            content = content,
+        )
+    }
+}
