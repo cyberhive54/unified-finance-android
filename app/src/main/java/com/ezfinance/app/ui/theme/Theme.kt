@@ -3,6 +3,7 @@ package com.ezfinance.app.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -141,7 +142,13 @@ fun EZFinanceTheme(
             colorScheme = scheme(tokens, dark),
             typography = EZFinanceTypography,
             shapes = EZFinanceShapes,
-            content = content,
-        )
+        ) {
+            // Material 3 1.5 does not publish a theme-wide content color; without
+            // this, any Text without an explicit color inherits near-black on a
+            // dark surface (the brand bar was the visible symptom).
+            CompositionLocalProvider(LocalContentColor provides tokens.text) {
+                content()
+            }
+        }
     }
 }

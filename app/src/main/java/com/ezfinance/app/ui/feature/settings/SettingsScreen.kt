@@ -1,6 +1,8 @@
 package com.ezfinance.app.ui.feature.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.ezfinance.app.ui.common.EZButton
 import com.ezfinance.app.ui.common.EZCard
@@ -66,9 +69,18 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
                             Modifier.clickable { viewModel.setPalette(palette) },
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Spacer(
+                            val selected = state.theme.palette == palette
+                            Box(
                                 Modifier
-                                    .size(28.dp)
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .border(
+                                        if (selected) 3.dp else 1.dp,
+                                        if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.outline,
+                                        CircleShape,
+                                    )
+                                    .padding(3.dp)
                                     .background(PaletteTokens.get(palette, false, false).accent, CircleShape)
                                     .clickable { viewModel.setPalette(palette) },
                             )
