@@ -1,5 +1,6 @@
 package com.ezfinance.app.ui.feature.overview
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,7 +27,6 @@ import com.ezfinance.app.ui.common.EZButton
 import com.ezfinance.app.ui.common.EZCard
 import com.ezfinance.app.ui.common.EZErrorState
 import com.ezfinance.app.ui.common.EZSkeleton
-import com.ezfinance.app.ui.common.Pressable
 import java.util.Locale
 
 private fun money(values: Map<String, Double>): String = if (values.isEmpty()) {
@@ -38,32 +38,36 @@ private fun money(values: Map<String, Double>): String = if (values.isEmpty()) {
 }
 
 @Composable
-private fun KpiCard(label: String, value: String, note: String, onClick: (() -> Unit)? = null) {
-    val content: @Composable () -> Unit = {
-        EZCard {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleMedium)
-            Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.height(8.dp))
+private fun KpiCard(
+    label: String,
+    value: String,
+    note: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    val cardModifier = if (onClick != null) modifier.fillMaxWidth().clickable(onClick = onClick)
+    else modifier.fillMaxWidth()
+    EZCard(cardModifier) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if (onClick != null) Pressable(onClick = onClick) { content() } else content()
 }
 
 @Composable
 private fun ProgressCard(title: String, items: List<ProgressItem>, emptyText: String) {
     EZCard {
-        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         if (items.isEmpty()) {
             Text(emptyText, style = MaterialTheme.typography.bodyMedium)
         } else {
             items.forEach { item ->
-                Text("${item.name} · ${item.detail}", style = MaterialTheme.typography.labelMedium)
+                Text("${item.name} · ${item.detail}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
                 LinearProgressIndicator(
                     progress = { (item.percent / 100.0).coerceIn(0.0, 1.0).toFloat() },
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 )
-                Text(item.currency, style = MaterialTheme.typography.labelSmall)
+                Text(item.currency, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -72,28 +76,42 @@ private fun ProgressCard(title: String, items: List<ProgressItem>, emptyText: St
 
 @Composable
 private fun Kpis(snapshot: OverviewSnapshot, onNavigate: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row {
-            KpiCard("Total balance", money(snapshot.kpis.balanceByCurrency), "Across all accounts") {
-                onNavigate(com.ezfinance.app.ui.navigation.Routes.ACCOUNTS)
-            }
-            KpiCard("Income", money(snapshot.kpis.incomeByCurrency), "This month") {
-                onNavigate(com.ezfinance.app.ui.navigation.Routes.TRANSACTIONS)
-            }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KpiCard(
+                "Total balance", money(snapshot.kpis.balanceByCurrency), "Across all accounts",
+                modifier = Modifier.weight(1f),
+            ) { onNavigate(com.ezfinance.app.ui.navigation.Routes.ACCOUNTS) }
+            KpiCard(
+                "Income", money(snapshot.kpis.incomeByCurrency), "This month",
+                modifier = Modifier.weight(1f),
+            ) { onNavigate(com.ezfinance.app.ui.navigation.Routes.TRANSACTIONS) }
         }
-        Row {
-            KpiCard("Expenses", money(snapshot.kpis.expensesByCurrency), "This month") {
-                onNavigate(com.ezfinance.app.ui.navigation.Routes.TRANSACTIONS)
-            }
-            KpiCard("Net savings", money(snapshot.kpis.netByCurrency), "Income − expenses")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KpiCard(
+                "Expenses", money(snapshot.kpis.expensesByCurrency), "This month",
+                modifier = Modifier.weight(1f),
+            ) { onNavigate(com.ezfinance.app.ui.navigation.Routes.TRANSACTIONS) }
+            KpiCard(
+                "Net savings", money(snapshot.kpis.netByCurrency), "Income − expenses",
+                modifier = Modifier.weight(1f),
+            )
         }
-        Row {
-            KpiCard("You are owed", money(snapshot.kpis.owedByCurrency), "Open ledger balance")
-            KpiCard("You owe", money(snapshot.kpis.oweByCurrency), "Open ledger balance")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KpiCard(
+                "You are owed", money(snapshot.kpis.owedByCurrency), "Open ledger balance",
+                modifier = Modifier.weight(1f),
+            )
+            KpiCard(
+                "You owe", money(snapshot.kpis.oweByCurrency), "Open ledger balance",
+                modifier = Modifier.weight(1f),
+            )
         }
-        KpiCard("Net group balance", money(snapshot.groupNets.associate { it.currency to it.amount }), "Your nets") {
-            onNavigate(com.ezfinance.app.ui.navigation.Routes.GROUPS)
-        }
+        KpiCard(
+            "Net group balance",
+            money(snapshot.groupNets.associate { it.currency to it.amount }),
+            "Your nets",
+        ) { onNavigate(com.ezfinance.app.ui.navigation.Routes.GROUPS) }
     }
 }
 
@@ -135,7 +153,7 @@ fun OverviewScreen(
                     }
                     items(snapshot.activity, key = { it.id }) { item ->
                         EZCard {
-                            Text(item.summary, style = MaterialTheme.typography.bodyMedium)
+                            Text(item.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                             Text(item.kind, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Spacer(Modifier.height(8.dp))

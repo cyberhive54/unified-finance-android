@@ -1,13 +1,18 @@
 package com.ezfinance.app.ui.navigation
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.automirrored.filled.List
@@ -22,7 +27,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.ezfinance.app.R
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -99,6 +106,26 @@ private fun GlassBottomBar(current: String, onSelect: (String) -> Unit) {
     }
 }
 
+/** Persistent app identity: the same hand-built vector used as the launcher icon. */
+@Composable
+private fun BrandBar() {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = "EZfinance",
+            modifier = Modifier.size(28.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text("EZfinance", style = MaterialTheme.typography.titleMedium)
+    }
+}
+
 @Composable
 private fun ModulePlaceholder(title: String) {
     Column(Modifier.fillMaxSize().padding(24.dp)) {
@@ -119,40 +146,43 @@ fun AppNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val current = backStackEntry?.destination?.route ?: Routes.OVERVIEW
 
-    GlassAppScaffold(
-        modifier = modifier,
-        bottomBar = {
-            GlassBottomBar(current) { target ->
-                val next = singlePathNavigate(current, target)
-                if (next != current) {
-                    navController.navigate(next) {
-                        launchSingleTop = true
-                        restoreState = true
-                        popUpTo(Routes.OVERVIEW) { saveState = true }
+    Column(modifier.fillMaxSize()) {
+        BrandBar()
+        GlassAppScaffold(
+            modifier = Modifier.weight(1f),
+            bottomBar = {
+                GlassBottomBar(current) { target ->
+                    val next = singlePathNavigate(current, target)
+                    if (next != current) {
+                        navController.navigate(next) {
+                            launchSingleTop = true
+                            restoreState = true
+                            popUpTo(Routes.OVERVIEW) { saveState = true }
+                        }
                     }
                 }
-            }
-        },
-    ) {
-        NavHost(
-            navController = navController,
-            startDestination = Routes.OVERVIEW,
-            modifier = Modifier.padding(bottom = 84.dp),
+            },
         ) {
-            composable(Routes.OVERVIEW) {
-                OverviewScreen(
-                    viewModel = viewModel { OverviewViewModel(OverviewRepository()) },
-                    onNavigate = { route -> navController.navigate(route) },
-                )
+            NavHost(
+                navController = navController,
+                startDestination = Routes.OVERVIEW,
+                modifier = Modifier.padding(bottom = 84.dp),
+            ) {
+                composable(Routes.OVERVIEW) {
+                    OverviewScreen(
+                        viewModel = viewModel { OverviewViewModel(OverviewRepository()) },
+                        onNavigate = { route -> navController.navigate(route) },
+                    )
+                }
+                composable(Routes.TRANSACTIONS) {
+                    TransactionsScreen(viewModel { TransactionsViewModel(TransactionsRepository()) })
+                }
+                composable(Routes.ACCOUNTS) {
+                    AccountsScreen(viewModel { AccountsViewModel(AccountsRepository()) })
+                }
+                composable(Routes.GROUPS) { ModulePlaceholder(Routes.label(Routes.GROUPS)) }
+                composable(Routes.SETTINGS) { ModulePlaceholder(Routes.label(Routes.SETTINGS)) }
             }
-            composable(Routes.TRANSACTIONS) {
-                TransactionsScreen(viewModel { TransactionsViewModel(TransactionsRepository()) })
-            }
-            composable(Routes.ACCOUNTS) {
-                AccountsScreen(viewModel { AccountsViewModel(AccountsRepository()) })
-            }
-            composable(Routes.GROUPS) { ModulePlaceholder(Routes.label(Routes.GROUPS)) }
-            composable(Routes.SETTINGS) { ModulePlaceholder(Routes.label(Routes.SETTINGS)) }
         }
     }
 }

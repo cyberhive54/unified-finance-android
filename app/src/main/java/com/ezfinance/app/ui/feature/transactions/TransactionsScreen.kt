@@ -36,7 +36,7 @@ private fun signedMoney(item: TransactionItem): String {
 @Composable
 private fun TransactionRow(item: TransactionItem) {
     EZCard {
-        Text(item.description, style = MaterialTheme.typography.titleMedium)
+        Text(item.description, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         Text(item.date, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (item.hasAttachment) {
             Text("attachment", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

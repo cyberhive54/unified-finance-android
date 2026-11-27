@@ -33,7 +33,7 @@ private fun money(value: Double, currency: String): String =
 @Composable
 private fun AccountCard(account: Account) {
     EZCard {
-        Text(account.name, style = MaterialTheme.typography.titleMedium)
+        Text(account.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         Text(
             "${account.type.replace('_', ' ')} · ${account.currency}",
             style = MaterialTheme.typography.labelMedium,

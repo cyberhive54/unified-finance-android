@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose draws its own top bar; remove the platform ActionBar so the app
+         does not show a second title bar above the UI. -->
+    <style name="Theme.EZFinance" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:statusBarColor">@color/brand_forest</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
