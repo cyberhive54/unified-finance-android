@@ -21,6 +21,9 @@ object Routes {
     const val CONTACTS = "contacts"
     const val BILLS = "bills"
 
+    /** Utility screens are reachable from module actions, not the bottom bar. */
+    const val IMPORT = "import"
+
     /** Five fixed bottom-bar destinations. */
     val bottomTabs: List<String> = listOf(OVERVIEW, TRANSACTIONS, ACCOUNTS, GROUPS, SETTINGS)
 
@@ -42,6 +45,7 @@ object Routes {
         LEDGER -> "Ledger"
         CONTACTS -> "Contacts"
         BILLS -> "Bills"
+        IMPORT -> "Import"
         else -> "Overview"
     }
 }

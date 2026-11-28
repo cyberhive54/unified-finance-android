@@ -83,7 +83,7 @@ private fun Field(label: String, value: String) {
 }
 
 @Composable
-private fun ExportPanel(onClose: () -> Unit) {
+private fun ExportPanel(onClose: () -> Unit, onImport: () -> Unit) {
     EZCard {
         Text("Export", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         Text(
@@ -92,6 +92,7 @@ private fun ExportPanel(onClose: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        TextButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Import CSV") }
         TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Close") }
     }
 }
@@ -236,6 +237,6 @@ fun ReportsScreen(
             }
         }
 
-        if (state.showExport) ExportPanel(viewModel::toggleExport)
+        if (state.showExport) ExportPanel(viewModel::toggleExport) { onNavigate("import") }
     }
 }

@@ -80,6 +80,8 @@ import com.ezfinance.app.ui.feature.overview.OverviewScreen
 import com.ezfinance.app.ui.feature.groups.GroupsScreen
 import com.ezfinance.app.ui.feature.groups.GroupsViewModel
 import com.ezfinance.app.ui.feature.goals.GoalsScreen
+import com.ezfinance.app.ui.feature.import.ImportScreen
+import com.ezfinance.app.ui.feature.import.ImportViewModel
 import com.ezfinance.app.ui.feature.ledger.LedgerScreen
 import com.ezfinance.app.ui.feature.ledger.LedgerViewModel
 import com.ezfinance.app.ui.feature.goals.GoalsViewModel
@@ -327,6 +329,11 @@ fun AppNavHost(
                                 ContactsRepository(signer = HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL)),
                             )
                         },
+                    )
+                }
+                composable(Routes.IMPORT) {
+                    ImportScreen(
+                        viewModel { ImportViewModel(TransactionsRepository(), LedgerRepository()) },
                     )
                 }
                 composable(Routes.BILLS) {
