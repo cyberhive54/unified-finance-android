@@ -18,7 +18,7 @@ class FiltersTest {
     @Test
     fun `this month uses the calendar month bounds`() {
         val range = resolveDateRange(DatePreset.THIS_MONTH, today, null, null)
-        assertEquals(FilterRange.Range(DateRange("2026-11-01", "2026-11-31")), range)
+        assertEquals(FilterRange.Range(DateRange("2026-11-01", "2026-11-28")), range)
         assertTrue(matchesDate("2026-11-01", range))
         assertFalse(matchesDate("2026-10-31", range))
     }

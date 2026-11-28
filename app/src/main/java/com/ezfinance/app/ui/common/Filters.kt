@@ -28,8 +28,9 @@ fun resolveDateRange(
 ): FilterRange = when (preset) {
     DatePreset.ALL -> FilterRange.None
     DatePreset.THIS_MONTH -> {
+        // Web reports parity: the month-to-date window ends at today, not month-end.
         val month = today.take(7)
-        FilterRange.Range(DateRange("$month-01", "$month-31"))
+        FilterRange.Range(DateRange("$month-01", today))
     }
     DatePreset.LAST_30_DAYS -> {
         val end = LocalDate.parse(today)

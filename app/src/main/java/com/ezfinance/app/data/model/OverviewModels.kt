@@ -27,6 +27,7 @@ data class SplitExpenseRow(
     val date: String = "",
     @SerialName("split_rule") val splitRule: String = "equal",
     @SerialName("deleted_at") val deletedAt: String? = null,
+    @SerialName("fx_rate_to_usd") @Serializable(with = MoneySerializer::class) val fxRateToUsd: Double? = null,
 )
 
 @Serializable
@@ -49,6 +50,7 @@ data class SettlementRow(
     @SerialName("to_user_id") val toUserId: String,
     @Serializable(with = MoneySerializer::class) val amount: Double,
     val currency: String,
+    val date: String = "",
 )
 
 @Serializable
