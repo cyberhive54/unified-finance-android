@@ -155,7 +155,14 @@ fun OverviewScreen(
                             onClick = { onNavigate(com.ezfinance.app.ui.navigation.Routes.BUDGET) },
                         )
                     }
-                    item { ProgressCard("Goal progress", snapshot.goals, "No active goals yet.") }
+                    item {
+                        ProgressCard(
+                            "Goal progress",
+                            snapshot.goals,
+                            "No active goals yet.",
+                            onClick = { onNavigate(com.ezfinance.app.ui.navigation.Routes.GOALS) },
+                        )
+                    }
                     item {
                         EZCard {
                             Text("Recent activity", style = MaterialTheme.typography.titleMedium)

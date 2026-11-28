@@ -39,18 +39,10 @@ import com.ezfinance.app.ui.common.EZCard
 import com.ezfinance.app.ui.common.EZErrorState
 import com.ezfinance.app.ui.common.EZField
 import com.ezfinance.app.ui.common.EZSkeleton
+import com.ezfinance.app.ui.common.money
 import com.ezfinance.app.ui.common.Pressable
 import com.ezfinance.app.ui.theme.LocalAppColors
 import java.util.Locale
-
-private fun money(values: Map<String, Double>): String = if (values.isEmpty()) {
-    "—"
-} else {
-    values.entries.sortedBy { it.key }.joinToString(" · ") { (currency, amount) -> money(currency, amount) }
-}
-
-private fun money(currency: String, amount: Double): String =
-    String.format(Locale.US, "%s %,.2f", currency, amount)
 
 private fun BudgetDrawer.targetId(): String? = when (this) {
     is BudgetDrawer.Edit -> id
