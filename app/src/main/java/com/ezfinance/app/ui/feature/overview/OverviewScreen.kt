@@ -55,8 +55,15 @@ private fun KpiCard(
 }
 
 @Composable
-private fun ProgressCard(title: String, items: List<ProgressItem>, emptyText: String) {
-    EZCard {
+private fun ProgressCard(
+    title: String,
+    items: List<ProgressItem>,
+    emptyText: String,
+    onClick: (() -> Unit)? = null,
+) {
+    val cardModifier = if (onClick != null) Modifier.fillMaxWidth().clickable(onClick = onClick)
+    else Modifier.fillMaxWidth()
+    EZCard(cardModifier) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         if (items.isEmpty()) {
             Text(emptyText, style = MaterialTheme.typography.bodyMedium)
@@ -140,7 +147,14 @@ fun OverviewScreen(
                 val snapshot = state.snapshot!!
                 LazyColumn(Modifier.fillMaxSize().weight(1f)) {
                     item { Kpis(snapshot, onNavigate) }
-                    item { ProgressCard("Budget progress", snapshot.budgets, "No active budgets yet.") }
+                    item {
+                        ProgressCard(
+                            "Budget progress",
+                            snapshot.budgets,
+                            "No active budgets yet.",
+                            onClick = { onNavigate(com.ezfinance.app.ui.navigation.Routes.BUDGET) },
+                        )
+                    }
                     item { ProgressCard("Goal progress", snapshot.goals, "No active goals yet.") }
                     item {
                         EZCard {

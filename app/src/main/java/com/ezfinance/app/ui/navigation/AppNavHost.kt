@@ -49,6 +49,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ezfinance.app.data.repository.AccountsRepository
+import com.ezfinance.app.data.repository.BudgetRepository
 import com.ezfinance.app.data.SessionRepository
 import com.ezfinance.app.data.repository.GroupsRepository
 import com.ezfinance.app.data.repository.OverviewRepository
@@ -59,6 +60,8 @@ import com.ezfinance.app.ui.common.GlassSurface
 import com.ezfinance.app.ui.common.Pressable
 import com.ezfinance.app.ui.feature.accounts.AccountsScreen
 import com.ezfinance.app.ui.feature.accounts.AccountsViewModel
+import com.ezfinance.app.ui.feature.budget.BudgetScreen
+import com.ezfinance.app.ui.feature.budget.BudgetViewModel
 import com.ezfinance.app.ui.feature.overview.OverviewScreen
 import com.ezfinance.app.ui.feature.groups.GroupsScreen
 import com.ezfinance.app.ui.feature.groups.GroupsViewModel
@@ -279,7 +282,9 @@ fun AppNavHost(
                         },
                     )
                 }
-                composable(Routes.BUDGET) { ModulePlaceholder(Routes.label(Routes.BUDGET)) }
+                composable(Routes.BUDGET) {
+                    BudgetScreen(viewModel { BudgetViewModel(BudgetRepository()) })
+                }
                 composable(Routes.GOALS) { ModulePlaceholder(Routes.label(Routes.GOALS)) }
                 composable(Routes.ANALYTICS) { ModulePlaceholder(Routes.label(Routes.ANALYTICS)) }
                 composable(Routes.REPORTS) { ModulePlaceholder(Routes.label(Routes.REPORTS)) }
