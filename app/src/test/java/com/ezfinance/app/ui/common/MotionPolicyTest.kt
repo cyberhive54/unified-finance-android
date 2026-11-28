@@ -26,6 +26,8 @@ class MotionPolicyTest {
         val fade = motionSpec<Float>(reduceMotion = true)
         assertTrue("default must be a spring", spring::class.simpleName!!.contains("Spring"))
         assertTrue("reduced motion must be a tween", fade::class.simpleName!!.contains("Tween"))
-        assertEquals(0, (fade as androidx.compose.animation.core.TweenSpec<Float>).durationMillis)
+        val millis = (fade as androidx.compose.animation.core.TweenSpec<Float>).durationMillis
+        assertTrue("reduced-motion tween must be non-zero (infiniteRepeatable rejects 0)", millis > 0)
+        assertEquals(REDUCED_MOTION_DURATION_MS, millis)
     }
 }

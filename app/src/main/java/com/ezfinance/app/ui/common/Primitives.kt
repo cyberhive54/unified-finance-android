@@ -40,8 +40,10 @@ fun Modifier.shimmer(): Modifier = composed {
     val offsetX by rememberInfiniteTransition(label = "shimmer").animateFloat(
         initialValue = -2f * size.width,
         targetValue = 2f * size.width,
+        // infiniteRepeatable rejects 0-duration specs; reduced motion is handled
+        // by not applying the animated brush below, never by a zero-duration spec.
         animationSpec = infiniteRepeatable(
-            animation = tween<Float>(durationMillis = if (reduceMotion) 0 else 1000),
+            animation = tween<Float>(durationMillis = 1000),
         ),
         label = "shimmer-offset",
     )
