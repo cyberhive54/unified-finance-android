@@ -63,6 +63,14 @@ data class BudgetRow(
     @SerialName("category_id") val categoryId: String? = null,
     @SerialName("is_active") val isActive: Boolean = true,
     @SerialName("deleted_at") val deletedAt: String? = null,
+    // New canonical fields are appended so existing positional constructors keep working.
+    @SerialName("user_id") val userId: String = "",
+    @SerialName("parent_id") val parentId: String? = null,
+    val rollover: Boolean = false,
+    val recurring: Boolean = false,
+    val notes: String? = null,
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("updated_at") val updatedAt: String = "",
 )
 
 @Serializable
