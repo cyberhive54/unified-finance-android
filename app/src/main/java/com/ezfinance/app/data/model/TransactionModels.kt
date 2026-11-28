@@ -25,6 +25,7 @@ data class TransactionRow(
     @SerialName("deleted_at") val deletedAt: String? = null,
     // Canonical transfer marker is metadata.transfer; transfer_pair_id remains a second source.
     val metadata: JsonObject = JsonObject(emptyMap()),
+    @SerialName("created_at") val createdAt: String = "",
 )
 
 fun TransactionRow.toLedgerEntry() = LedgerEntry(
