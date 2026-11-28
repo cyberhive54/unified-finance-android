@@ -53,6 +53,7 @@ import com.ezfinance.app.data.repository.AccountsRepository
 import com.ezfinance.app.data.repository.AnalyticsRepository
 import com.ezfinance.app.data.repository.ContactsRepository
 import com.ezfinance.app.data.repository.HttpSignerBridge
+import com.ezfinance.app.data.repository.BillsRepository
 import com.ezfinance.app.data.repository.BudgetRepository
 import com.ezfinance.app.data.SessionRepository
 import com.ezfinance.app.data.repository.GroupsRepository
@@ -71,6 +72,8 @@ import com.ezfinance.app.ui.feature.analytics.AnalyticsScreen
 import com.ezfinance.app.ui.feature.contacts.ContactsScreen
 import com.ezfinance.app.ui.feature.contacts.ContactsViewModel
 import com.ezfinance.app.ui.feature.analytics.AnalyticsViewModel
+import com.ezfinance.app.ui.feature.bills.BillsScreen
+import com.ezfinance.app.ui.feature.bills.BillsViewModel
 import com.ezfinance.app.ui.feature.budget.BudgetScreen
 import com.ezfinance.app.ui.feature.budget.BudgetViewModel
 import com.ezfinance.app.ui.feature.overview.OverviewScreen
@@ -326,7 +329,15 @@ fun AppNavHost(
                         },
                     )
                 }
-                composable(Routes.BILLS) { ModulePlaceholder(Routes.label(Routes.BILLS)) }
+                composable(Routes.BILLS) {
+                    BillsScreen(
+                        viewModel {
+                            BillsViewModel(
+                                BillsRepository(signer = HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL)),
+                            )
+                        },
+                    )
+                }
             }
         }
     }
