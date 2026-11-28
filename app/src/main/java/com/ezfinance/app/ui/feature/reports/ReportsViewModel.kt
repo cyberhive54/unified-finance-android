@@ -2,6 +2,7 @@ package com.ezfinance.app.ui.feature.reports
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ezfinance.app.data.repository.ExportRepository
 import com.ezfinance.app.data.repository.ReportsRepository
 import com.ezfinance.app.ui.common.DatePreset
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,7 @@ data class ReportsUiState(
     val customTo: String = "",
     val displayCurrency: String = "USD",
     val showExport: Boolean = false,
+    val exportMessage: String? = null,
 )
 
 fun tabLabel(tab: String): String = when (tab) {
@@ -65,7 +67,10 @@ fun reportSummary(tab: String, snapshot: ReportsSnapshot?): List<Pair<String, St
 fun unconvertedMessage(count: Int): String? = if (count <= 0) null
 else "$count row${if (count == 1) "" else "s"} could not be converted. No 1:1 fallback was applied."
 
-class ReportsViewModel(private val repository: ReportsRepository) : ViewModel() {
+class ReportsViewModel(
+    private val repository: ReportsRepository,
+    private val exporter: ExportRepository,
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ReportsUiState())
     val uiState: StateFlow<ReportsUiState> = _uiState.asStateFlow()
@@ -101,5 +106,19 @@ class ReportsViewModel(private val repository: ReportsRepository) : ViewModel() 
         _uiState.update { it.copy(displayCurrency = currency) }
         load()
     }
-    fun toggleExport() = _uiState.update { it.copy(showExport = !it.showExport) }
+    fun toggleExport() = _uiState.update { it.copy(showExport = !it.showExport, exportMessage = null) }
+
+    /** One exporter only; the caller supplies the destination URI from the system file picker. */
+    fun exportZip(onReady: (ByteArray) -> Unit) {
+        viewModelScope.launch {
+            exporter.exportZip().fold(
+                onSuccess = { bytes -> onReady(bytes) },
+                onFailure = { failure ->
+                    _uiState.update { it.copy(exportMessage = failure.message ?: "Export failed") }
+                },
+            )
+        }
+    }
+
+    fun exportSaved() = _uiState.update { it.copy(exportMessage = "ZIP saved") }
 }

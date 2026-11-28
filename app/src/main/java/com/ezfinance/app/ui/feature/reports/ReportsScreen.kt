@@ -1,5 +1,7 @@
 package com.ezfinance.app.ui.feature.reports
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ezfinance.app.ui.common.DatePreset
 import com.ezfinance.app.ui.common.EZButton
@@ -83,7 +86,7 @@ private fun Field(label: String, value: String) {
 }
 
 @Composable
-private fun ExportPanel(onClose: () -> Unit, onImport: () -> Unit) {
+private fun ExportPanel(onClose: () -> Unit, onImport: () -> Unit, onExport: () -> Unit, message: String?) {
     EZCard {
         Text("Export", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         Text(
@@ -92,7 +95,9 @@ private fun ExportPanel(onClose: () -> Unit, onImport: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        TextButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Export ZIP") }
         TextButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Import CSV") }
+        message?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Close") }
     }
 }
@@ -153,6 +158,14 @@ fun ReportsScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        viewModel.exportZip { bytes ->
+            context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+            viewModel.exportSaved()
+        }
+    }
     LaunchedEffect(Unit) { viewModel.load() }
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -237,6 +250,13 @@ fun ReportsScreen(
             }
         }
 
-        if (state.showExport) ExportPanel(viewModel::toggleExport) { onNavigate("import") }
+        if (state.showExport) {
+            ExportPanel(
+                onClose = viewModel::toggleExport,
+                onImport = { onNavigate("import") },
+                onExport = { exportLauncher.launch("ezfinance-export.zip") },
+                message = state.exportMessage,
+            )
+        }
     }
 }

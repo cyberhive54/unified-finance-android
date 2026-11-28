@@ -52,6 +52,7 @@ import com.ezfinance.app.BuildConfig
 import com.ezfinance.app.data.repository.AccountsRepository
 import com.ezfinance.app.data.repository.AnalyticsRepository
 import com.ezfinance.app.data.repository.ContactsRepository
+import com.ezfinance.app.data.repository.ExportRepository
 import com.ezfinance.app.data.repository.HttpSignerBridge
 import com.ezfinance.app.data.repository.BillsRepository
 import com.ezfinance.app.data.repository.BudgetRepository
@@ -315,7 +316,7 @@ fun AppNavHost(
                 }
                 composable(Routes.REPORTS) {
                     ReportsScreen(
-                        viewModel = viewModel { ReportsViewModel(ReportsRepository()) },
+                        viewModel = viewModel { ReportsViewModel(ReportsRepository(), ExportRepository()) },
                         onNavigate = { route -> navController.navigate(route) },
                     )
                 }
