@@ -29,6 +29,19 @@ import com.ezfinance.app.ui.common.EZErrorState
 import com.ezfinance.app.ui.common.EZSkeleton
 import java.util.Locale
 
+/** Documents every Overview card's destination; informational cards stay explicit. */
+object OverviewCards {
+    val navigableRoutes: List<String> = listOf(
+        com.ezfinance.app.ui.navigation.Routes.ACCOUNTS,
+        com.ezfinance.app.ui.navigation.Routes.TRANSACTIONS,
+        com.ezfinance.app.ui.navigation.Routes.GROUPS,
+        com.ezfinance.app.ui.navigation.Routes.BUDGET,
+        com.ezfinance.app.ui.navigation.Routes.GOALS,
+        com.ezfinance.app.ui.navigation.Routes.LEDGER,
+    )
+    val informational: List<String> = listOf("Net savings", "Recent activity")
+}
+
 private fun money(values: Map<String, Double>): String = if (values.isEmpty()) {
     "—"
 } else {

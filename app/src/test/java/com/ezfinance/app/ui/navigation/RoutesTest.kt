@@ -43,4 +43,23 @@ class RoutesTest {
         assertEquals(Routes.ACCOUNTS, singlePathNavigate(Routes.ACCOUNTS, Routes.ACCOUNTS))
         assertEquals(Routes.OVERVIEW, singlePathNavigate(Routes.OVERVIEW, "not-a-route"))
     }
+
+    @Test
+    fun `import is a utility route reachable from module actions only`() {
+        assertEquals("Import", Routes.label(Routes.IMPORT))
+        assertFalse(Routes.IMPORT in Routes.all)
+        assertFalse(isMenuRoute(Routes.IMPORT))
+        assertEquals(Routes.OVERVIEW, singlePathNavigate(Routes.OVERVIEW, Routes.IMPORT))
+    }
+
+    @Test
+    fun `every overview card is navigable or explicitly informational`() {
+        val cards = com.ezfinance.app.ui.feature.overview.OverviewCards
+        assertTrue(cards.navigableRoutes.isNotEmpty())
+        assertEquals(cards.navigableRoutes.size, cards.navigableRoutes.toSet().size)
+        assertTrue(cards.navigableRoutes.all { it in Routes.all })
+        assertTrue(cards.informational.all { it.isNotBlank() })
+        assertTrue(Routes.BUDGET in cards.navigableRoutes)
+        assertTrue(Routes.LEDGER in cards.navigableRoutes)
+    }
 }
