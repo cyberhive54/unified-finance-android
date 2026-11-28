@@ -379,6 +379,10 @@ already decided; no open question blocks the first module task.
 12. **Analytics month/year semantics** → web parity (six-month trend; buckets from anchor month).
 13. **Recurring budgets** → badge-only; no processor.
 14. **Goal status lifecycle** → derived parity from amounts + `goal_logs`; never write `achieved`.
+15. **Contacts soft delete (implementation of #10, 2026-11-29)** → the canonical `contacts` table has no
+    `deleted_at` column and schema changes require separate approval, so Android writes a `contact_deleted`
+    `activity` row carrying `reason`, `deleted_at` and `linked_entries`, then excludes that id from reads.
+    The row stays in the database; no hard delete and no migration. Revisit only if a migration is approved.
 
 No product decisions remain open. Only final approval of this updated plan is pending.
 

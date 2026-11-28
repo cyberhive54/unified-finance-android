@@ -39,6 +39,12 @@ android {
             "SUPABASE_ANON_KEY",
             buildConfigString(localProperties.getProperty("supabase.anonKey", System.getenv("SUPABASE_ANON_KEY") ?: "")),
         )
+        // Non-secret base URL of the deployed web app that signs Cloudinary uploads.
+        buildConfigField(
+            "String",
+            "ATTACHMENTS_SIGNER_URL",
+            buildConfigString(localProperties.getProperty("attachments.signerUrl", System.getenv("ATTACHMENTS_SIGNER_URL") ?: "")),
+        )
     }
 
     buildTypes {

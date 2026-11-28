@@ -2,3 +2,5 @@
 sdk.dir=C\:\\Users\\<you>\\AppData\\Local\\Android\\Sdk
 supabase.url=https://<your-project>.supabase.co
 supabase.anonKey=<publishable-or-anon-key>
+# Non-secret: deployed web app base URL; requests POST /api/attachments/sign over HTTPS.
+attachments.signerUrl=https://<your-web-app>.vercel.app

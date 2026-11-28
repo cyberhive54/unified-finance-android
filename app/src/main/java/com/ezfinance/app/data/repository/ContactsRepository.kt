@@ -1,0 +1,316 @@
+package com.ezfinance.app.data.repository
+
+import com.ezfinance.app.data.SupabaseProvider
+import com.ezfinance.app.data.model.ActivityInsert
+import com.ezfinance.app.data.model.ContactInsert
+import com.ezfinance.app.data.model.ContactInput
+import com.ezfinance.app.data.model.ContactRow
+import com.ezfinance.app.data.model.ContactUpdate
+import com.ezfinance.app.data.model.SignerRequest
+import com.ezfinance.app.data.model.SignerResponse
+import com.ezfinance.app.data.model.TransactionRow
+import com.ezfinance.app.data.model.toLedgerEntry
+import com.ezfinance.app.domain.BalanceEngine
+import com.ezfinance.app.domain.roundMoney
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.Instant
+import kotlin.math.floor
+
+data class ScoredContact(val contact: ContactRow, val score: Int)
+data class ContactActivity(val count: Int, val lastDate: String, val lastAmount: Double?)
+data class ContactSummary(
+    val contact: ContactRow,
+    val balance: Double,
+    val activity: ContactActivity,
+)
+
+data class ContactsSnapshot(val contacts: List<ContactSummary>)
+
+private fun normalized(value: String?): String = value?.trim()?.lowercase().orEmpty()
+
+/** Web parity: name weight 1000, phone/email 400; a prefix always outranks a substring. */
+fun scoreContact(name: String?, phone: String?, email: String?, query: String): Int {
+    val needle = normalized(query)
+    if (needle.isBlank()) return 0
+    var best = 0
+    listOf(name to 1000, phone to 400, email to 400).forEach { (value, weight) ->
+        val text = normalized(value)
+        if (text.isEmpty()) return@forEach
+        if (text.startsWith(needle)) {
+            best = maxOf(best, weight + (100 - minOf(text.length, 99)))
+        } else {
+            val index = text.indexOf(needle)
+            if (index >= 0) best = maxOf(best, floor(weight / 2.0).toInt() - index)
+        }
+    }
+    return best
+}
+
+fun smartSearchContacts(contacts: List<ContactRow>, query: String): List<ScoredContact> {
+    if (query.isBlank()) return contacts.map { ScoredContact(it, 0) }
+    return contacts.map { scoreContact(it.name, it.phone, it.email, query) to it }
+        .filter { (score, _) -> score > 0 }
+        .sortedWith(compareByDescending<Pair<Int, ContactRow>> { it.first }.thenBy { it.second.name })
+        .map { (score, contact) -> ScoredContact(contact, score) }
+}
+
+/** Canonical engine only; zero balances are kept so "settled up" can be derived. */
+fun contactBalances(contacts: List<ContactRow>, entries: List<TransactionRow>): Map<String, Double> {
+    val domain = entries.filter { it.deletedAt == null }.map { it.toLedgerEntry() }
+    return contacts.associate { contact -> contact.id to roundMoney(BalanceEngine.computeContactBalance(domain, contact.id)) }
+}
+
+fun activityFor(entries: List<TransactionRow>): ContactActivity {
+    var count = 0
+    var lastDate = ""
+    var lastAmount: Double? = null
+    for (entry in entries) {
+        if (entry.deletedAt != null) continue
+        count++
+        if (entry.date > lastDate) {
+            lastDate = entry.date
+            lastAmount = entry.amount
+        }
+    }
+    return ContactActivity(count, lastDate, lastAmount)
+}
+
+/** Nine sorts; missing "recent" dates go last, other ties break by name ascending. */
+fun sortContacts(
+    contacts: List<ContactRow>,
+    sort: String,
+    balances: Map<String, Double>,
+    lastDates: Map<String, String>,
+): List<ContactRow> {
+    val byName = compareBy<ContactRow> { it.name }
+    return when (sort) {
+        "name-asc" -> contacts.sortedWith(byName)
+        "name-desc" -> contacts.sortedWith(byName.reversed())
+        "added-desc" -> contacts.sortedWith(compareByDescending<ContactRow> { it.createdAt }.then(byName))
+        "added-asc" -> contacts.sortedWith(compareBy<ContactRow> { it.createdAt }.then(byName))
+        "balance-desc" -> contacts.sortedWith(compareByDescending<ContactRow> { balances[it.id] ?: 0.0 }.then(byName))
+        "balance-asc" -> contacts.sortedWith(compareBy<ContactRow> { balances[it.id] ?: 0.0 }.then(byName))
+        "recent-desc", "recent-asc" -> {
+            val newestFirst = sort == "recent-desc"
+            contacts.sortedWith { a, b ->
+                val left = lastDates[a.id].orEmpty()
+                val right = lastDates[b.id].orEmpty()
+                when {
+                    left.isEmpty() && right.isEmpty() -> byName.compare(a, b)
+                    left.isEmpty() -> 1
+                    right.isEmpty() -> -1
+                    else -> {
+                        val comparison = left.compareTo(right)
+                        (if (newestFirst) -comparison else comparison).let { if (it != 0) it else byName.compare(a, b) }
+                    }
+                }
+            }
+        }
+        else -> contacts
+    }
+}
+
+fun validSignerUrl(url: String): Boolean =
+    url.startsWith("https://", ignoreCase = true) && URL(url).host.isNotBlank()
+
+private val ALLOWED_MIMES = setOf("image/jpeg", "image/png", "image/webp")
+
+fun signerRequest(module: String, mime: String, size: Int): SignerRequest {
+    require(mime in ALLOWED_MIMES) { "Only JPEG, PNG and WebP images are supported" }
+    val limit = if (module == "ledger-contacts" || module == "profile") 3 * 1024 * 1024 else 6 * 1024 * 1024
+    require(size in 1..limit) { "Image must be between 1 byte and ${limit / (1024 * 1024)} MB" }
+    return SignerRequest(module, mime, size)
+}
+
+private val signerJson = Json { ignoreUnknownKeys = true }
+
+/** Hosted web signer only: no secret, no unsigned preset, HTTPS enforced at the boundary. */
+interface SignerBridge {
+    suspend fun sign(request: SignerRequest): Result<SignerResponse>
+}
+
+class HttpSignerBridge(private val baseUrl: String) : SignerBridge {
+    override suspend fun sign(request: SignerRequest): Result<SignerResponse> = runCatching {
+        require(validSignerUrl(baseUrl)) { "Attachments signer must use HTTPS" }
+        val endpoint = baseUrl.trimEnd('/') + "/api/attachments/sign"
+        val connection = URL(endpoint).openConnection() as HttpURLConnection
+        connection.requestMethod = "POST"
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/json")
+        SupabaseProvider.client.auth.currentSessionOrNull()?.accessToken?.let { token ->
+            connection.setRequestProperty("Authorization", "Bearer $token")
+        }
+        connection.outputStream.use { it.write(signerJson.encodeToString(request).toByteArray(Charsets.UTF_8)) }
+        val code = connection.responseCode
+        val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+            ?.bufferedReader()?.use { it.readText() }.orEmpty()
+        check(code in 200..299) { "Signer returned HTTP $code" }
+        signerJson.decodeFromString<SignerResponse>(body)
+    }
+}
+
+/** Seam for JVM tests; the real source runs entirely under the signed-in RLS session. */
+interface ContactsDataSource {
+    suspend fun listContacts(userId: String): List<ContactRow>
+    suspend fun listEntries(userId: String): List<TransactionRow>
+    suspend fun listActivities(userId: String): List<ActivityInsert>
+    suspend fun insertContact(row: ContactInsert): ContactRow
+    suspend fun updateContact(userId: String, id: String, row: ContactUpdate): ContactRow
+    suspend fun hardDelete(userId: String, id: String)
+    suspend fun insertActivity(row: ActivityInsert): ActivityInsert
+}
+
+class SupabaseContactsDataSource : ContactsDataSource {
+    private val postgrest get() = SupabaseProvider.client.postgrest
+
+    override suspend fun listContacts(userId: String) = postgrest["contacts"].select {
+        filter { eq("user_id", userId) }
+        order("name", Order.ASCENDING)
+    }.decodeList<ContactRow>()
+
+    override suspend fun listEntries(userId: String) = postgrest["ledger_entries"].select {
+        filter {
+            eq("user_id", userId)
+            eq("source", "ledger")
+        }
+    }.decodeList<TransactionRow>()
+
+    override suspend fun listActivities(userId: String) = postgrest["activity"].select {
+        filter { eq("user_id", userId) }
+    }.decodeList<ActivityInsert>()
+
+    override suspend fun insertContact(row: ContactInsert) = postgrest["contacts"]
+        .insert(row) { select() }
+        .decodeSingle<ContactRow>()
+
+    override suspend fun updateContact(userId: String, id: String, row: ContactUpdate) = postgrest["contacts"]
+        .update(row) {
+            filter { eq("id", id); eq("user_id", userId) }
+            select()
+        }.decodeSingle<ContactRow>()
+
+    override suspend fun hardDelete(userId: String, id: String) {
+        postgrest["contacts"].delete {
+            filter { eq("id", id); eq("user_id", userId) }
+        }
+    }
+
+    override suspend fun insertActivity(row: ActivityInsert) = postgrest["activity"]
+        .insert(row) { select() }
+        .decodeSingle<ActivityInsert>()
+}
+
+/**
+ * Contacts have no deleted_at column, so an activity tombstone marks a soft
+ * delete: the row stays in the database but is excluded from every read.
+ */
+class ContactsRepository(
+    private val source: ContactsDataSource = SupabaseContactsDataSource(),
+    private val signer: SignerBridge? = null,
+    private val userIdProvider: () -> String = {
+        SupabaseProvider.client.auth.currentUserOrNull()?.id ?: error("Sign in to manage contacts")
+    },
+    private val nowProvider: () -> String = { Instant.now().toString() },
+) {
+    suspend fun load(): Result<ContactsSnapshot> = runCatching {
+        val userId = userIdProvider()
+        val entries = source.listEntries(userId)
+        val deletedIds = source.listActivities(userId)
+            .filter { it.kind == "contact_deleted" }
+            .mapNotNull { it.entityId }
+            .toSet()
+        val contacts = source.listContacts(userId).filterNot { it.id in deletedIds }
+        val balances = contactBalances(contacts, entries)
+        ContactsSnapshot(
+            contacts.map { contact ->
+                ContactSummary(
+                    contact = contact,
+                    balance = balances[contact.id] ?: 0.0,
+                    activity = activityFor(entries.filter { it.contactId == contact.id }),
+                )
+            },
+        )
+    }
+
+    suspend fun create(input: ContactInput): Result<ContactSummary> = runCatching {
+        val userId = userIdProvider()
+        val created = source.insertContact(input.toInsert(userId))
+        source.insertActivity(
+            ActivityInsert(
+                userId = userId,
+                kind = "contact_created",
+                summary = "Added contact ${input.name.trim()}",
+                entityId = created.id,
+            ),
+        )
+        ContactSummary(created, 0.0, ContactActivity(0, "", null))
+    }
+
+    suspend fun update(id: String, input: ContactInput): Result<ContactSummary> = runCatching {
+        val userId = userIdProvider()
+        val updated = source.updateContact(
+            userId,
+            id,
+            ContactUpdate(
+                name = input.name.trim(),
+                type = input.type,
+                phone = input.phone?.takeIf { it.isNotBlank() },
+                email = input.email?.takeIf { it.isNotBlank() },
+                address = input.address?.takeIf { it.isNotBlank() },
+                notes = input.notes?.takeIf { it.isNotBlank() },
+                photoUrl = input.photoUrl?.takeIf { it.isNotBlank() },
+                updatedAt = nowProvider(),
+            ),
+        )
+        source.insertActivity(
+            ActivityInsert(userId = userId, kind = "contact_updated", summary = "Updated a contact", entityId = id),
+        )
+        val entries = source.listEntries(userId).filter { it.contactId == id }
+        ContactSummary(updated, contactBalances(listOf(updated), entries)[id] ?: 0.0, activityFor(entries))
+    }
+
+    /** One audit row, no hard delete; linked entries keep their amounts and dates. */
+    suspend fun softDelete(id: String, reason: String): Result<Unit> = runCatching {
+        val userId = userIdProvider()
+        val linked = source.listEntries(userId).filter { it.contactId == id }
+        source.insertActivity(
+            ActivityInsert(
+                userId = userId,
+                kind = "contact_deleted",
+                summary = "Deleted a contact",
+                entityId = id,
+                metadata = JsonObject(
+                    mapOf(
+                        "reason" to JsonPrimitive(reason),
+                        "deleted_at" to JsonPrimitive(nowProvider()),
+                        "linked_entries" to JsonPrimitive(linked.size),
+                    ),
+                ),
+            ),
+        )
+    }
+
+    suspend fun signUpload(mime: String, size: Int): Result<SignerResponse> {
+        val bridge = signer ?: return Result.failure(IllegalStateException("Attachments signer is not configured"))
+        return bridge.sign(signerRequest("ledger-contacts", mime, size))
+    }
+
+    private fun ContactInput.toInsert(userId: String) = ContactInsert(
+        userId = userId,
+        name = name.trim(),
+        type = type,
+        phone = phone?.takeIf { it.isNotBlank() },
+        email = email?.takeIf { it.isNotBlank() },
+        address = address?.takeIf { it.isNotBlank() },
+        notes = notes?.takeIf { it.isNotBlank() },
+        photoUrl = photoUrl?.takeIf { it.isNotBlank() },
+    )
+}
