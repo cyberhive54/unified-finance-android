@@ -82,6 +82,14 @@ data class GoalRow(
     val currency: String = "USD",
     val status: String = "active",
     @SerialName("deleted_at") val deletedAt: String? = null,
+    // Appended so slice-1 positional constructors keep compiling.
+    @SerialName("user_id") val userId: String = "",
+    @SerialName("priority_id") val priorityId: String? = null,
+    @SerialName("start_date") val startDate: String? = null,
+    @SerialName("end_date") val endDate: String? = null,
+    val notes: String? = null,
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("updated_at") val updatedAt: String = "",
 )
 
 @Serializable
