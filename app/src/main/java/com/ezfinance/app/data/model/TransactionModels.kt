@@ -3,6 +3,7 @@ package com.ezfinance.app.data.model
 import com.ezfinance.app.domain.LedgerEntry
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class TransactionRow(
@@ -22,6 +23,8 @@ data class TransactionRow(
     val notes: String? = null,
     val frequency: String = "one_time",
     @SerialName("deleted_at") val deletedAt: String? = null,
+    // Canonical transfer marker is metadata.transfer; transfer_pair_id remains a second source.
+    val metadata: JsonObject = JsonObject(emptyMap()),
 )
 
 fun TransactionRow.toLedgerEntry() = LedgerEntry(
