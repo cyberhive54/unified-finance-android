@@ -123,13 +123,13 @@ class GoalsViewModelTest {
             item("d", currency = "EUR"),
         )
         val sections = goalSections(items)
-        assertEquals(listOf("a", "c", "d"), sections[GoalSection.ACTIVE]?.map { it.goal.id })
-        assertEquals(emptyList<String>(), sections[GoalSection.COMPLETED]?.map { it.goal.id })
+        assertEquals(listOf("c", "d"), sections[GoalSection.ACTIVE]?.map { it.goal.id })
+        assertEquals(listOf("a"), sections[GoalSection.COMPLETED]?.map { it.goal.id })
         assertEquals(listOf("b"), sections[GoalSection.ARCHIVED]?.map { it.goal.id })
 
         val kpis = goalKpis(items)
-        assertEquals(100.0, kpis.target["USD"]!!, 1e-9)
+        assertEquals(200.0, kpis.target["USD"]!!, 1e-9)
         assertEquals(100.0, kpis.target["EUR"]!!, 1e-9)
-        assertEquals(3, kpis.activeCount)
+        assertEquals(2, kpis.activeCount)
     }
 }

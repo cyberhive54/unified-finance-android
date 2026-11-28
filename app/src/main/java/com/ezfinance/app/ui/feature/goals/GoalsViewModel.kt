@@ -163,7 +163,7 @@ fun validateGoalForm(state: GoalsUiState): String? {
 fun validateContributionForm(amount: String, mode: String): String? = when {
     amount.toDoubleOrNull() == null -> "Amount must be a number"
     amount.toDoubleOrNull()!! <= 0.0 -> "Amount must be greater than zero"
-    mode != "add" && mode != "deduct" -> "Choose add or deduct"
+    mode != "add" && mode != "deduct" -> "Choose a contribution mode"
     else -> null
 }
 
