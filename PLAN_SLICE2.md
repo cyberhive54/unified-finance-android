@@ -382,7 +382,8 @@ already decided; no open question blocks the first module task.
 15. **Contacts soft delete (implementation of #10, 2026-11-29)** → the canonical `contacts` table has no
     `deleted_at` column and schema changes require separate approval, so Android writes a `contact_deleted`
     `activity` row carrying `reason`, `deleted_at` and `linked_entries`, then excludes that id from reads.
-    The row stays in the database; no hard delete and no migration. Revisit only if a migration is approved.
+    The row stays in the database; no hard delete and no migration. `ledger_bills` has the same gap, so bills use a
+    `bill_deleted` tombstone with the attachment row retained. Revisit only if a migration is approved.
 
 No product decisions remain open. Only final approval of this updated plan is pending.
 
