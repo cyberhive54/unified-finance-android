@@ -48,8 +48,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ezfinance.app.BuildConfig
 import com.ezfinance.app.data.repository.AccountsRepository
 import com.ezfinance.app.data.repository.AnalyticsRepository
+import com.ezfinance.app.data.repository.ContactsRepository
+import com.ezfinance.app.data.repository.HttpSignerBridge
 import com.ezfinance.app.data.repository.BudgetRepository
 import com.ezfinance.app.data.SessionRepository
 import com.ezfinance.app.data.repository.GroupsRepository
@@ -65,6 +68,8 @@ import com.ezfinance.app.ui.common.Pressable
 import com.ezfinance.app.ui.feature.accounts.AccountsScreen
 import com.ezfinance.app.ui.feature.accounts.AccountsViewModel
 import com.ezfinance.app.ui.feature.analytics.AnalyticsScreen
+import com.ezfinance.app.ui.feature.contacts.ContactsScreen
+import com.ezfinance.app.ui.feature.contacts.ContactsViewModel
 import com.ezfinance.app.ui.feature.analytics.AnalyticsViewModel
 import com.ezfinance.app.ui.feature.budget.BudgetScreen
 import com.ezfinance.app.ui.feature.budget.BudgetViewModel
@@ -312,7 +317,15 @@ fun AppNavHost(
                 composable(Routes.LEDGER) {
                     LedgerScreen(viewModel { LedgerViewModel(LedgerRepository()) })
                 }
-                composable(Routes.CONTACTS) { ModulePlaceholder(Routes.label(Routes.CONTACTS)) }
+                composable(Routes.CONTACTS) {
+                    ContactsScreen(
+                        viewModel {
+                            ContactsViewModel(
+                                ContactsRepository(signer = HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL)),
+                            )
+                        },
+                    )
+                }
                 composable(Routes.BILLS) { ModulePlaceholder(Routes.label(Routes.BILLS)) }
             }
         }

@@ -19,6 +19,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
@@ -301,6 +303,44 @@ class ContactsRepository(
     suspend fun signUpload(mime: String, size: Int): Result<SignerResponse> {
         val bridge = signer ?: return Result.failure(IllegalStateException("Attachments signer is not configured"))
         return bridge.sign(signerRequest("ledger-contacts", mime, size))
+    }
+
+    /** Signature comes from the signed-in hosted web app; bytes go straight to Cloudinary. */
+    suspend fun uploadPhoto(bytes: ByteArray, mime: String): Result<String> = runCatching {
+        val signature = signUpload(mime, bytes.size).getOrThrow()
+        val boundary = "----EZfinanceUploadBoundary"
+        val connection = URL("https://api.cloudinary.com/v1_1/${signature.cloudName}/image/upload")
+            .openConnection() as HttpURLConnection
+        connection.requestMethod = "POST"
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+        val body = buildMultipart(boundary, signature, bytes, mime)
+        connection.outputStream.use { it.write(body) }
+        val response = connection.inputStream.bufferedReader().use { it.readText() }
+        val secureUrl = signerJson.parseToJsonElement(response).jsonObject["secure_url"]?.jsonPrimitive?.content.orEmpty()
+        require(secureUrl.startsWith("https://")) { "Cloudinary did not return a secure URL" }
+        secureUrl
+    }
+
+    private fun buildMultipart(
+        boundary: String,
+        signature: SignerResponse,
+        bytes: ByteArray,
+        mime: String,
+    ): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        fun field(name: String, value: String) {
+            out.write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n".toByteArray())
+        }
+        field("api_key", signature.apiKey)
+        field("timestamp", signature.timestamp.toString())
+        field("signature", signature.signature)
+        field("folder", signature.folder)
+        out.write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"photo\"\r\n".toByteArray())
+        out.write("Content-Type: $mime\r\n\r\n".toByteArray())
+        out.write(bytes)
+        out.write("\r\n--$boundary--\r\n".toByteArray())
+        return out.toByteArray()
     }
 
     private fun ContactInput.toInsert(userId: String) = ContactInsert(
