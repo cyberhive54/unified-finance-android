@@ -2,6 +2,8 @@ package com.ezfinance.app.ui.navigation
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,13 +21,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -45,6 +54,7 @@ import com.ezfinance.app.data.repository.GroupsRepository
 import com.ezfinance.app.data.repository.OverviewRepository
 import com.ezfinance.app.data.repository.SettingsRepository
 import com.ezfinance.app.data.repository.TransactionsRepository
+import com.ezfinance.app.ui.common.EZCard
 import com.ezfinance.app.ui.common.GlassSurface
 import com.ezfinance.app.ui.common.Pressable
 import com.ezfinance.app.ui.feature.accounts.AccountsScreen
@@ -103,13 +113,18 @@ private fun GlassAppScaffold(
 }
 
 @Composable
-private fun GlassBottomBar(current: String, onSelect: (String) -> Unit) {
+private fun GlassBottomBar(
+    current: String,
+    menuOpen: Boolean,
+    onSelect: (String) -> Unit,
+    onMenu: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Routes.all.forEach { route ->
+        Routes.bottomTabs.forEach { route ->
             Pressable(onClick = { onSelect(route) }, modifier = Modifier.weight(1f)) {
                 val active = route == current
                 val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
@@ -119,6 +134,49 @@ private fun GlassBottomBar(current: String, onSelect: (String) -> Unit) {
                 ) {
                     Icon(iconFor(route), contentDescription = null, tint = color)
                     Text(Routes.label(route), style = MaterialTheme.typography.labelSmall, color = color)
+                }
+            }
+        }
+        Pressable(onClick = onMenu, modifier = Modifier.weight(1f)) {
+            val color = if (menuOpen || isMenuRoute(current)) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(Icons.Filled.Menu, contentDescription = "More modules", tint = color)
+                Text("Menu", style = MaterialTheme.typography.labelSmall, color = color)
+            }
+        }
+    }
+}
+
+/** Modal sheet of the seven slice-2 destinations, reachable from the Menu bottom-bar item. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("DEPRECATION") // rememberBottomSheetState migration tracked for a later slice.
+@Composable
+private fun MoreModulesSheet(
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text("More modules", style = MaterialTheme.typography.titleLarge)
+            LazyColumn(Modifier.fillMaxWidth()) {
+                items(Routes.menuTabs, key = { it }) { route ->
+                    Pressable(onClick = { onSelect(route) }, modifier = Modifier.fillMaxWidth()) {
+                        EZCard(Modifier.fillMaxWidth()) {
+                            Text(
+                                Routes.label(route),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
                 }
             }
         }
@@ -165,22 +223,30 @@ fun AppNavHost(
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val current = backStackEntry?.destination?.route ?: Routes.OVERVIEW
+    var showMenu by remember { mutableStateOf(false) }
+
+    fun navigateTo(target: String) {
+        val next = singlePathNavigate(current, target)
+        if (next != current) {
+            navController.navigate(next) {
+                launchSingleTop = true
+                restoreState = true
+                popUpTo(Routes.OVERVIEW) { saveState = true }
+            }
+        }
+    }
 
     Column(modifier.fillMaxSize()) {
         BrandBar()
         GlassAppScaffold(
             modifier = Modifier.weight(1f),
             bottomBar = {
-                GlassBottomBar(current) { target ->
-                    val next = singlePathNavigate(current, target)
-                    if (next != current) {
-                        navController.navigate(next) {
-                            launchSingleTop = true
-                            restoreState = true
-                            popUpTo(Routes.OVERVIEW) { saveState = true }
-                        }
-                    }
-                }
+                GlassBottomBar(
+                    current = current,
+                    menuOpen = showMenu,
+                    onSelect = ::navigateTo,
+                    onMenu = { showMenu = !showMenu },
+                )
             },
         ) {
             NavHost(
@@ -213,7 +279,24 @@ fun AppNavHost(
                         },
                     )
                 }
+                composable(Routes.BUDGET) { ModulePlaceholder(Routes.label(Routes.BUDGET)) }
+                composable(Routes.GOALS) { ModulePlaceholder(Routes.label(Routes.GOALS)) }
+                composable(Routes.ANALYTICS) { ModulePlaceholder(Routes.label(Routes.ANALYTICS)) }
+                composable(Routes.REPORTS) { ModulePlaceholder(Routes.label(Routes.REPORTS)) }
+                composable(Routes.LEDGER) { ModulePlaceholder(Routes.label(Routes.LEDGER)) }
+                composable(Routes.CONTACTS) { ModulePlaceholder(Routes.label(Routes.CONTACTS)) }
+                composable(Routes.BILLS) { ModulePlaceholder(Routes.label(Routes.BILLS)) }
             }
         }
+    }
+
+    if (showMenu) {
+        MoreModulesSheet(
+            onDismiss = { showMenu = false },
+            onSelect = { route ->
+                showMenu = false
+                navigateTo(route)
+            },
+        )
     }
 }
