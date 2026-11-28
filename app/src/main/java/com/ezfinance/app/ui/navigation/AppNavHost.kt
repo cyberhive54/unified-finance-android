@@ -54,6 +54,7 @@ import com.ezfinance.app.data.repository.BudgetRepository
 import com.ezfinance.app.data.SessionRepository
 import com.ezfinance.app.data.repository.GroupsRepository
 import com.ezfinance.app.data.repository.GoalsRepository
+import com.ezfinance.app.data.repository.LedgerRepository
 import com.ezfinance.app.data.repository.OverviewRepository
 import com.ezfinance.app.data.repository.ReportsRepository
 import com.ezfinance.app.data.repository.SettingsRepository
@@ -71,6 +72,8 @@ import com.ezfinance.app.ui.feature.overview.OverviewScreen
 import com.ezfinance.app.ui.feature.groups.GroupsScreen
 import com.ezfinance.app.ui.feature.groups.GroupsViewModel
 import com.ezfinance.app.ui.feature.goals.GoalsScreen
+import com.ezfinance.app.ui.feature.ledger.LedgerScreen
+import com.ezfinance.app.ui.feature.ledger.LedgerViewModel
 import com.ezfinance.app.ui.feature.goals.GoalsViewModel
 import com.ezfinance.app.ui.feature.overview.OverviewViewModel
 import com.ezfinance.app.ui.feature.reports.ReportsScreen
@@ -306,7 +309,9 @@ fun AppNavHost(
                         onNavigate = { route -> navController.navigate(route) },
                     )
                 }
-                composable(Routes.LEDGER) { ModulePlaceholder(Routes.label(Routes.LEDGER)) }
+                composable(Routes.LEDGER) {
+                    LedgerScreen(viewModel { LedgerViewModel(LedgerRepository()) })
+                }
                 composable(Routes.CONTACTS) { ModulePlaceholder(Routes.label(Routes.CONTACTS)) }
                 composable(Routes.BILLS) { ModulePlaceholder(Routes.label(Routes.BILLS)) }
             }

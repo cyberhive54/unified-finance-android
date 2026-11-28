@@ -108,11 +108,11 @@ private fun Kpis(snapshot: OverviewSnapshot, onNavigate: (String) -> Unit) {
             KpiCard(
                 "You are owed", money(snapshot.kpis.owedByCurrency), "Open ledger balance",
                 modifier = Modifier.weight(1f),
-            )
+            ) { onNavigate(com.ezfinance.app.ui.navigation.Routes.LEDGER) }
             KpiCard(
                 "You owe", money(snapshot.kpis.oweByCurrency), "Open ledger balance",
                 modifier = Modifier.weight(1f),
-            )
+            ) { onNavigate(com.ezfinance.app.ui.navigation.Routes.LEDGER) }
         }
         KpiCard(
             "Net group balance",
