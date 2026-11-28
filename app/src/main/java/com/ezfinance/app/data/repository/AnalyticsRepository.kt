@@ -28,6 +28,7 @@ data class AnalyticsResult(
     val byCategory: List<Bucket>,
     val byAccount: List<Bucket>,
     val transfers: Int,
+    val availableYears: List<Int> = emptyList(),
 )
 
 /**
@@ -108,6 +109,7 @@ fun buildAnalytics(
         byCategory = sumBy { categoryNames[it.categoryId] ?: "Uncategorized" },
         byAccount = sumBy { accountNames[it.accountId] ?: "Unspecified" },
         transfers = valid.count(::isTransfer),
+        availableYears = valid.mapNotNull { it.date.take(4).toIntOrNull() }.filter { it > 0 }.distinct().sorted(),
     )
 }
 
@@ -163,8 +165,8 @@ class AnalyticsRepository(
     },
     private val anchorProvider: () -> LocalDate = { LocalDate.now().withDayOfMonth(1) },
 ) {
-    suspend fun load(): Result<AnalyticsResult> = runCatching {
+    suspend fun load(anchor: LocalDate? = null): Result<AnalyticsResult> = runCatching {
         val id = userIdProvider()
-        buildAnalytics(source.listEntries(id), source.listCategories(id), source.listAccounts(id), anchorProvider())
+        buildAnalytics(source.listEntries(id), source.listCategories(id), source.listAccounts(id), anchor ?: anchorProvider())
     }
 }

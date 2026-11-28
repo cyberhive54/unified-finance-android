@@ -180,6 +180,28 @@ fun ConcentricRings(rows: List<ChartPoint>, modifier: Modifier = Modifier) {
     }
 }
 
+/** Account breakdown: separate bars over one shared scale, never a sliced whole. */
+@Composable
+fun HorizontalBars(points: List<ChartPoint>, modifier: Modifier = Modifier) {
+    val colors = seriesColors()
+    val barColor = colors.getOrNull(1) ?: colors.first()
+    val max = (points.maxOfOrNull { it.value } ?: 0.0).coerceAtLeast(1.0).toFloat()
+    Column(modifier.fillMaxWidth()) {
+        points.forEach { point ->
+            Text(point.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+            Canvas(Modifier.fillMaxWidth().height(14.dp).padding(vertical = 2.dp)) {
+                val width = (point.value.toFloat() / max * size.width).coerceIn(0f, size.width)
+                drawRoundRect(
+                    color = barColor,
+                    topLeft = Offset.Zero,
+                    size = Size(width, size.height),
+                    cornerRadius = CornerRadius(6.dp.toPx()),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun ChartTable(points: List<ChartPoint>, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {

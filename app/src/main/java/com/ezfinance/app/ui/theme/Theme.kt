@@ -29,6 +29,9 @@ data class AppColors(
     val glass: Color,
     val onGlass: Color,
     val chartSecondary: Color,
+    val success: Color,
+    val warning: Color,
+    val destructive: Color,
     val shimmerBase: Color,
     val shimmerLine: Color,
 )
@@ -45,6 +48,9 @@ private fun appColors(t: EZColors) = AppColors(
     glass = t.glass,
     onGlass = t.text,
     chartSecondary = t.chartSecondary ?: t.accent,
+    success = t.success,
+    warning = t.warning,
+    destructive = t.destructive,
     shimmerBase = t.accentSoft,
     shimmerLine = t.border,
 )
