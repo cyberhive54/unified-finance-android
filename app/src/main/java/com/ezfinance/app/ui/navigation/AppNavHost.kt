@@ -186,11 +186,15 @@ private fun MorphingDock(
             )
             val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
             Pressable(onClick = { onHubTap(hub) }, modifier = Modifier.width(width)) {
-                if (selected) {
+                if (selected && hub != Hubs.SETTINGS) {
                     GlassPuck(backdrop = backdrop, modifier = Modifier.fillMaxSize()) {}
                 }
                 if (selected && hub != Hubs.SETTINGS) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         if (DockGraph.canGoBack(current, hub)) {
                             IconButton(onClick = onHome, modifier = Modifier.size(40.dp)) {
                                 Icon(Icons.Filled.Home, contentDescription = "Module home", tint = color)
@@ -211,14 +215,7 @@ private fun MorphingDock(
                         )
                     }
                 } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(hubIcon(hub), contentDescription = DockGraph.label(hub), tint = color)
-                        Text(
-                            DockGraph.label(hub).take(4),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = color,
-                        )
-                    }
+                    Icon(hubIcon(hub), contentDescription = DockGraph.label(hub), tint = color)
                 }
             }
         }
@@ -228,6 +225,7 @@ private fun MorphingDock(
 /** Animated card anchored above the stretched capsule; a solid surface avoids glass-on-glass. */
 @Composable
 private fun ModulePanel(
+    backdrop: LayerBackdrop,
     state: DockUiState,
     current: String,
     onSelect: (String) -> Unit,
@@ -238,9 +236,7 @@ private fun ModulePanel(
     val reduceMotion = LocalReduceMotion.current
     val origin = TransformOrigin(0.5f, 1f)
     Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = 88.dp),
+        Modifier.fillMaxSize().padding(bottom = 88.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         AnimatedVisibility(
@@ -250,39 +246,47 @@ private fun ModulePanel(
             exit = scaleOut(animationSpec = motionSpec(reduceMotion), targetScale = 0.92f, transformOrigin = origin) +
                 fadeOut(animationSpec = motionSpec(reduceMotion)),
         ) {
-        Column(
-            Modifier
-                .fillMaxWidth(0.7f)
-                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
-                .padding(12.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    DockGraph.label(hub),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onDismiss) { Text("Close") }
-            }
-            Spacer(Modifier.height(4.dp))
-            DockGraph.pages[hub].orEmpty().forEach { page ->
-                Pressable(onClick = { onSelect(page.route) }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            page.label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (page.route == current) {
-                            Text("●", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                GlassSurface(
+                    backdrop = backdrop,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth(0.7f),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                DockGraph.label(hub),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onDismiss) { Text("Close") }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        DockGraph.pages[hub].orEmpty().forEach { page ->
+                            Pressable(onClick = { onSelect(page.route) }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        page.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (page.route == current) {
+                                        Text("●", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    Modifier
+                        .size(24.dp, 8.dp)
+                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(0.dp, 0.dp, 6.dp, 6.dp)),
+                )
             }
-        }
         }
     }
 }
@@ -384,6 +388,7 @@ fun AppNavHost(
             },
             panel = {
                 ModulePanel(
+                    backdrop = glassBackdrop,
                     state = dock,
                     current = current,
                     onSelect = ::navigateTo,

@@ -73,6 +73,7 @@ fun GlassPuck(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = LocalAppColors.current
+    val puckTint = colors.glass.copy(alpha = 0.5f)
     if (LocalReduceTransparency.current) {
         Box(modifier.background(colors.glass.copy(alpha = 1f), Capsule()), content = content)
     } else {
@@ -86,6 +87,7 @@ fun GlassPuck(
                 highlight = { Highlight(width = 2.dp) },
                 shadow = { Shadow(radius = 8.dp) },
                 innerShadow = { InnerShadow(radius = 8.dp) },
+                onDrawSurface = { drawRect(puckTint) },
             ),
             content = content,
         )
