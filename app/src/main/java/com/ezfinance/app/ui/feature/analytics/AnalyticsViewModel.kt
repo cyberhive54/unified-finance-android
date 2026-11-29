@@ -34,10 +34,10 @@ data class AnalyticsUiState(
 )
 
 /** A fall smaller than a tenth never rounds into a positive zero. */
-fun formatDelta(change: Double?): String? {
+fun formatDelta(change: Double?, unit: String = "%"): String? {
     if (change == null) return null
     val value = if (change < 0.0 && change > -0.05) -0.1 else change
-    return "${if (value > 0) "+" else ""}${String.format(Locale.US, "%.1f", value)}%"
+    return "${if (value > 0) "+" else ""}${String.format(Locale.US, "%.1f", value)}$unit"
 }
 
 fun yearOptions(dataYears: List<Int>, anchorYear: Int, selectedYear: Int): List<Int> =

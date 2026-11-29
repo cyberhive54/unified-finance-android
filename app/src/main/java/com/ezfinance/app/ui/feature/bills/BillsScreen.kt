@@ -68,13 +68,13 @@ private fun RemoteImage(url: String, modifier: Modifier, scale: ContentScale = C
 }
 
 @Composable
-private fun BillRowCard(row: BillRow, onView: () -> Unit, onDelete: () -> Unit) {
+private fun BillRowCard(row: BillRow, contactName: String, onView: () -> Unit, onDelete: () -> Unit) {
     EZCard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             RemoteImage(row.imageUrl, Modifier.size(56.dp))
             Spacer(Modifier.size(12.dp))
             val amount = row.billAmount?.let { String.format(java.util.Locale.US, "%,.2f", it) }
-            val copy = billRow(row.billNumber, row.billDate, amount, row.contactId?.take(8))
+            val copy = billRow(row.billNumber, row.billDate, amount, contactName)
             Column(Modifier.weight(1f)) {
                 Text(copy.first, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                 Text(copy.second, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -130,7 +130,10 @@ private fun BillViewer(bill: BillRow, onClose: () -> Unit) {
             Text("Unsafe image URL — not displayed.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         }
         Text("Date ${bill.billDate ?: "—"}", style = MaterialTheme.typography.bodyMedium)
-        Text("Amount ${bill.billAmount ?: "—"}", style = MaterialTheme.typography.bodyMedium)
+        Text(
+            "Amount ${bill.billAmount?.let { String.format(java.util.Locale.US, "%,.2f", it) } ?: "—"}",
+            style = MaterialTheme.typography.bodyMedium,
+        )
         TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Close") }
     }
 }
@@ -198,7 +201,12 @@ fun BillsScreen(viewModel: BillsViewModel, modifier: Modifier = Modifier) {
             }
             else -> LazyColumn(Modifier.fillMaxSize().weight(1f)) {
                 items(state.bills, key = { it.id }) { bill ->
-                    BillRowCard(bill, { viewModel.openView(bill.id) }, { viewModel.openDelete(bill.id) })
+                    BillRowCard(
+                        bill,
+                        bill.contactId?.let { state.contactNames[it] } ?: "—",
+                        { viewModel.openView(bill.id) },
+                        { viewModel.openDelete(bill.id) },
+                    )
                 }
             }
         }

@@ -29,6 +29,7 @@ data class AnalyticsResult(
     val byAccount: List<Bucket>,
     val transfers: Int,
     val availableYears: List<Int> = emptyList(),
+    val unconverted: Int = 0,
 )
 
 /**
@@ -49,8 +50,10 @@ private fun roundCents(value: Double): Double = floor(value * 100.0 + 0.5) / 100
 fun isTransfer(entry: TransactionRow): Boolean =
     entry.transferPairId != null || (entry.metadata["transfer"] as? JsonPrimitive)?.booleanOrNull == true
 
-private fun usdValue(entry: TransactionRow): Double {
-    val rate = if (entry.fxRateToUsd == 0.0) 1.0 else entry.fxRateToUsd
+/** Missing or non-positive snapshots are absence, never a 1:1 guess. */
+private fun usdValue(entry: TransactionRow): Double? {
+    if (entry.currency == "USD") return entry.amount
+    val rate = entry.fxRateToUsd.takeIf { it > 0.0 } ?: return null
     return entry.amount * rate
 }
 
@@ -78,7 +81,7 @@ fun buildAnalytics(
         if (isTransfer(entry)) continue
         val prefix = entry.date.take(7)
         val point = monthly.firstOrNull { it.prefix == prefix } ?: continue
-        val value = usdValue(entry)
+        val value = usdValue(entry) ?: continue
         val index = monthly.indexOf(point)
         monthly[index] = if (entry.direction == "in") {
             point.copy(income = point.income + value)
@@ -98,8 +101,9 @@ fun buildAnalytics(
     fun sumBy(nameFor: (TransactionRow) -> String): List<Bucket> {
         val totals = LinkedHashMap<String, Double>()
         for (entry in anchorMonthOut) {
+            val value = usdValue(entry) ?: continue
             val name = nameFor(entry)
-            totals[name] = (totals[name] ?: 0.0) + usdValue(entry)
+            totals[name] = (totals[name] ?: 0.0) + value
         }
         return totals.map { (name, total) -> Bucket(name, roundCents(total)) }.sortedByDescending { it.value }
     }
@@ -110,6 +114,7 @@ fun buildAnalytics(
         byAccount = sumBy { accountNames[it.accountId] ?: "Unspecified" },
         transfers = valid.count(::isTransfer),
         availableYears = valid.mapNotNull { it.date.take(4).toIntOrNull() }.filter { it > 0 }.distinct().sorted(),
+        unconverted = valid.count { !isTransfer(it) && usdValue(it) == null },
     )
 }
 

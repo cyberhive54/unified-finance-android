@@ -21,6 +21,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
@@ -32,6 +33,7 @@ data class ContactSummary(
     val contact: ContactRow,
     val balance: Double,
     val activity: ContactActivity,
+    val currency: String = "USD",
 )
 
 data class ContactsSnapshot(val contacts: List<ContactSummary>)
@@ -120,8 +122,44 @@ fun sortContacts(
     }
 }
 
-fun validSignerUrl(url: String): Boolean =
-    url.startsWith("https://", ignoreCase = true) && URL(url).host.isNotBlank()
+fun validSignerUrl(url: String): Boolean {
+    if (!url.startsWith("https://", ignoreCase = true)) return false
+    return runCatching {
+        val parsed = URL(url)
+        parsed.host.isNotBlank() && parsed.userInfo == null && (parsed.port == -1 || parsed.port == 443)
+    }.getOrDefault(false)
+}
+
+/** Uploads and viewers only accept Cloudinary's HTTPS hosts. */
+fun validCloudinaryUrl(url: String): Boolean {
+    if (!validSignerUrl(url)) return false
+    val host = URL(url).host.lowercase()
+    return host == "res.cloudinary.com" || host.endsWith(".cloudinary.com")
+}
+
+private const val MAX_RESPONSE_BYTES = 256 * 1024
+
+internal fun readBounded(stream: InputStream?, limit: Int = MAX_RESPONSE_BYTES): String {
+    if (stream == null) return ""
+    val buffer = ByteArray(8 * 1024)
+    val out = java.io.ByteArrayOutputStream()
+    var total = 0
+    while (true) {
+        val read = stream.read(buffer)
+        if (read < 0) break
+        total += read
+        if (total > limit) error("Response exceeded the safe size limit")
+        out.write(buffer, 0, read)
+    }
+    return out.toString(Charsets.UTF_8.name())
+}
+
+internal fun safeMultipartValue(value: String, boundary: String): String {
+    require(!value.contains('\r') && !value.contains('\n') && !value.contains(boundary)) {
+        "Unsafe value in signed upload response"
+    }
+    return value
+}
 
 private val ALLOWED_MIMES = setOf("image/jpeg", "image/png", "image/webp")
 
@@ -139,9 +177,14 @@ interface SignerBridge {
     suspend fun sign(request: SignerRequest): Result<SignerResponse>
 }
 
-class HttpSignerBridge(private val baseUrl: String) : SignerBridge {
+class HttpSignerBridge(
+    private val baseUrl: String,
+    private val allowedHosts: List<String> = emptyList(),
+) : SignerBridge {
     override suspend fun sign(request: SignerRequest): Result<SignerResponse> = runCatching {
         require(validSignerUrl(baseUrl)) { "Attachments signer must use HTTPS" }
+        val host = URL(baseUrl).host.lowercase()
+        require(host in allowedHosts.map { it.lowercase() }) { "Signer host is not allowlisted" }
         val endpoint = baseUrl.trimEnd('/') + "/api/attachments/sign"
         val connection = URL(endpoint).openConnection() as HttpURLConnection
         connection.requestMethod = "POST"
@@ -152,8 +195,7 @@ class HttpSignerBridge(private val baseUrl: String) : SignerBridge {
         }
         connection.outputStream.use { it.write(signerJson.encodeToString(request).toByteArray(Charsets.UTF_8)) }
         val code = connection.responseCode
-        val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
-            ?.bufferedReader()?.use { it.readText() }.orEmpty()
+        val body = readBounded(if (code in 200..299) connection.inputStream else connection.errorStream)
         check(code in 200..299) { "Signer returned HTTP $code" }
         signerJson.decodeFromString<SignerResponse>(body)
     }
@@ -166,7 +208,6 @@ interface ContactsDataSource {
     suspend fun listActivities(userId: String): List<ActivityInsert>
     suspend fun insertContact(row: ContactInsert): ContactRow
     suspend fun updateContact(userId: String, id: String, row: ContactUpdate): ContactRow
-    suspend fun hardDelete(userId: String, id: String)
     suspend fun insertActivity(row: ActivityInsert): ActivityInsert
 }
 
@@ -199,12 +240,6 @@ class SupabaseContactsDataSource : ContactsDataSource {
             select()
         }.decodeSingle<ContactRow>()
 
-    override suspend fun hardDelete(userId: String, id: String) {
-        postgrest["contacts"].delete {
-            filter { eq("id", id); eq("user_id", userId) }
-        }
-    }
-
     override suspend fun insertActivity(row: ActivityInsert) = postgrest["activity"]
         .insert(row) { select() }
         .decodeSingle<ActivityInsert>()
@@ -233,10 +268,12 @@ class ContactsRepository(
         val balances = contactBalances(contacts, entries)
         ContactsSnapshot(
             contacts.map { contact ->
+                val rows = entries.filter { it.contactId == contact.id }
                 ContactSummary(
                     contact = contact,
                     balance = balances[contact.id] ?: 0.0,
-                    activity = activityFor(entries.filter { it.contactId == contact.id }),
+                    activity = activityFor(rows),
+                    currency = rows.firstOrNull()?.currency ?: "USD",
                 )
             },
         )
@@ -308,6 +345,7 @@ class ContactsRepository(
     /** Signature comes from the signed-in hosted web app; bytes go straight to Cloudinary. */
     suspend fun uploadPhoto(bytes: ByteArray, mime: String): Result<String> = runCatching {
         val signature = signUpload(mime, bytes.size).getOrThrow()
+        require(signature.cloudName.matches(Regex("[A-Za-z0-9_-]+"))) { "Invalid Cloudinary cloud name" }
         val boundary = "----EZfinanceUploadBoundary"
         val connection = URL("https://api.cloudinary.com/v1_1/${signature.cloudName}/image/upload")
             .openConnection() as HttpURLConnection
@@ -316,9 +354,9 @@ class ContactsRepository(
         connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
         val body = buildMultipart(boundary, signature, bytes, mime)
         connection.outputStream.use { it.write(body) }
-        val response = connection.inputStream.bufferedReader().use { it.readText() }
+        val response = readBounded(connection.inputStream)
         val secureUrl = signerJson.parseToJsonElement(response).jsonObject["secure_url"]?.jsonPrimitive?.content.orEmpty()
-        require(secureUrl.startsWith("https://")) { "Cloudinary did not return a secure URL" }
+        require(validCloudinaryUrl(secureUrl)) { "Cloudinary did not return a secure URL" }
         secureUrl
     }
 
@@ -330,7 +368,8 @@ class ContactsRepository(
     ): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         fun field(name: String, value: String) {
-            out.write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n".toByteArray())
+            val safe = safeMultipartValue(value, boundary)
+            out.write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$safe\r\n".toByteArray())
         }
         field("api_key", signature.apiKey)
         field("timestamp", signature.timestamp.toString())

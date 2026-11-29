@@ -30,7 +30,7 @@ class ContactsViewModelTest {
     @Test
     fun `six month contact trend ends at the anchor and uses USD snapshots`() {
         val entries = listOf(
-            entry("1", 100.0, "in", "2026-11-10", fx = 0.9),
+            entry("1", 100.0, "in", "2026-11-10", fx = 0.9).copy(currency = "EUR"),
             entry("2", 40.0, "out", "2026-11-20"),
             entry("3", 25.0, "in", "2026-10-05"),
             entry("4", 999.0, "in", "2026-01-01"),

@@ -4,3 +4,5 @@ supabase.url=https://<your-project>.supabase.co
 supabase.anonKey=<publishable-or-anon-key>
 # Non-secret: deployed web app base URL; requests POST /api/attachments/sign over HTTPS.
 attachments.signerUrl=https://<your-web-app>.vercel.app
+# Comma-separated exact hosts allowed to receive the signed-in session token.
+attachments.signerHosts=<your-web-app>.vercel.app

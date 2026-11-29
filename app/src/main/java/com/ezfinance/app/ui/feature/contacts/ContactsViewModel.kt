@@ -71,6 +71,22 @@ fun highlightSegments(text: String, query: String): List<Pair<String, Boolean>> 
 
 fun sortLabel(sort: String): String = "Sort: $sort"
 
+private val SORT_LABELS = mapOf(
+    "relevance" to "Relevance", "name-asc" to "Name A–Z", "name-desc" to "Name Z–A",
+    "added-desc" to "Newest added", "added-asc" to "Oldest added",
+    "balance-desc" to "Balance high–low", "balance-asc" to "Balance low–high",
+    "recent-desc" to "Most recent", "recent-asc" to "Oldest activity",
+)
+
+fun sortDisplayLabel(sort: String): String = SORT_LABELS[sort] ?: "Sort"
+
+fun viewLabel(view: String): String = when (view) {
+    "card" -> "Cards"
+    "list" -> "List"
+    "grid" -> "Grid"
+    else -> view
+}
+
 fun avatarInitial(name: String): String =
     name.trim().firstOrNull()?.uppercase() ?: "?"
 
@@ -83,7 +99,7 @@ fun contactTrend(entries: List<TransactionRow>, contactId: String, anchor: Local
         var income = 0.0
         var expenses = 0.0
         rows.forEach { row ->
-            val rate = if (row.fxRateToUsd > 0) row.fxRateToUsd else 1.0
+            val rate = if (row.currency == "USD") 1.0 else row.fxRateToUsd.takeIf { it > 0 } ?: return@forEach
             if (row.direction == "in") income += row.amount * rate else expenses += row.amount * rate
         }
         TrendPoint(

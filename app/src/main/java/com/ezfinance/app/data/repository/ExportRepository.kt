@@ -34,7 +34,8 @@ private val GROUP_HEADERS = listOf("Group", "Date", "Title", "Split rule", "Amou
 /** Every cell is quoted; spreadsheet formulas are prefixed with an apostrophe. */
 fun escapeCsvCell(value: Any?): String {
     val raw = value?.toString() ?: ""
-    val safe = if (value is String && raw.isNotEmpty() && raw.first() in "=+@-") "'$raw" else raw
+    val trimmed = raw.dropWhile { it.isWhitespace() || it == '\uFEFF' }
+    val safe = if (value is String && trimmed.isNotEmpty() && trimmed.first() in "=+@-\t\r") "'$trimmed" else raw
     return "\"${safe.replace("\"", "\"\"")}\""
 }
 

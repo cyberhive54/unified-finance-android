@@ -84,7 +84,7 @@ fun TrendBars(points: List<TrendPoint>, modifier: Modifier = Modifier) {
     val colors = seriesColors()
     val incomeColor = colors[0]
     val expenseColor = if (colors.size > 1) colors[1] else colors[0]
-    val maxValue = points.maxOf { maxOf(it.income, it.expenses) }.coerceAtLeast(1.0).toFloat()
+    val maxValue = (points.maxOfOrNull { maxOf(it.income, it.expenses) } ?: 0.0).coerceAtLeast(1.0).toFloat()
 
     Canvas(modifier.fillMaxWidth().height(160.dp).padding(horizontal = 8.dp)) {
         val slot = size.width / points.size.coerceAtLeast(1)

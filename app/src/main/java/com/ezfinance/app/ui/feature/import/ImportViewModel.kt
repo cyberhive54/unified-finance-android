@@ -53,6 +53,8 @@ class ImportViewModel(
         state.copy(step = reset.step, source = reset.source, mapping = emptyMap(), selected = emptySet(), csv = null, error = null, message = null)
     }
 
+    fun onFileError(message: String) = _uiState.update { it.copy(error = message) }
+
     fun onCsv(text: String, name: String = "import.csv", size: Long = text.toByteArray().size.toLong()) {
         val fileError = validateCsvFile(name, size)
         if (fileError != null) {

@@ -45,6 +45,12 @@ android {
             "ATTACHMENTS_SIGNER_URL",
             buildConfigString(localProperties.getProperty("attachments.signerUrl", System.getenv("ATTACHMENTS_SIGNER_URL") ?: "")),
         )
+        // Non-secret comma-separated host allowlist; the session token is only sent to these hosts.
+        buildConfigField(
+            "String",
+            "ATTACHMENTS_SIGNER_HOSTS",
+            buildConfigString(localProperties.getProperty("attachments.signerHosts", System.getenv("ATTACHMENTS_SIGNER_HOSTS") ?: "")),
+        )
     }
 
     buildTypes {

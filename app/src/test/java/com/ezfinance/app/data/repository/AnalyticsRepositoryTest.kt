@@ -101,18 +101,21 @@ class AnalyticsRepositoryTest {
     }
 
     @Test
-    fun `USD snapshot is applied once with a zero rate treated as one`() {
+    fun `missing USD snapshot is excluded instead of assuming a one to one rate`() {
         val result = buildAnalytics(
             listOf(
-                entry("eur", 100.0, "out", "2026-11-02", fxRateToUsd = 0.9, categoryId = "c1"),
-                entry("zero", 20.0, "out", "2026-11-03", fxRateToUsd = 0.0, categoryId = "c1"),
+                entry("eur", 100.0, "out", "2026-11-02", fxRateToUsd = 0.9, categoryId = "c1")
+                    .copy(currency = "EUR"),
+                entry("missing", 20.0, "out", "2026-11-03", fxRateToUsd = 0.0, categoryId = "c1")
+                    .copy(currency = "EUR"),
             ),
             listOf(CategoryRow("c1", "Housing")),
             emptyList(),
             LocalDate.parse("2026-11-15"),
         )
-        assertEquals(110.0, result.monthly.last().expenses, 1e-9)
-        assertEquals(110.0, result.byCategory.first().value, 1e-9)
+        assertEquals(90.0, result.monthly.last().expenses, 1e-9)
+        assertEquals(90.0, result.byCategory.first().value, 1e-9)
+        assertEquals(1, result.unconverted)
     }
 
     @Test

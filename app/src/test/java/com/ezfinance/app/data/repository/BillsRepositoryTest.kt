@@ -40,7 +40,7 @@ private class FakeBillsSource(
         attachments.add(row)
         return row
     }
-    override suspend fun hardDelete(userId: String, id: String) {
+    suspend fun hardDelete(userId: String, id: String) {
         hardDeletes.add(id)
         bills.removeAll { it.id == id }
     }

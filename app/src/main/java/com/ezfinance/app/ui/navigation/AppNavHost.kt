@@ -97,6 +97,11 @@ import com.ezfinance.app.ui.feature.transactions.TransactionsViewModel
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
+private fun signerHosts(): List<String> = BuildConfig.ATTACHMENTS_SIGNER_HOSTS
+    .split(',')
+    .map { it.trim().lowercase() }
+    .filter { it.isNotEmpty() }
+
 private fun iconFor(route: String): ImageVector = when (route) {
     Routes.OVERVIEW -> Icons.Filled.Home
     Routes.TRANSACTIONS -> Icons.AutoMirrored.Filled.List
@@ -252,6 +257,10 @@ fun AppNavHost(
     var showMenu by remember { mutableStateOf(false) }
 
     fun navigateTo(target: String) {
+        if (target == Routes.IMPORT) {
+            navController.navigate(Routes.IMPORT)
+            return
+        }
         val next = singlePathNavigate(current, target)
         if (next != current) {
             navController.navigate(next) {
@@ -283,7 +292,7 @@ fun AppNavHost(
                 composable(Routes.OVERVIEW) {
                     OverviewScreen(
                         viewModel = viewModel { OverviewViewModel(OverviewRepository()) },
-                        onNavigate = { route -> navController.navigate(route) },
+                        onNavigate = ::navigateTo,
                     )
                 }
                 composable(Routes.TRANSACTIONS) {
@@ -317,7 +326,7 @@ fun AppNavHost(
                 composable(Routes.REPORTS) {
                     ReportsScreen(
                         viewModel = viewModel { ReportsViewModel(ReportsRepository(), ExportRepository()) },
-                        onNavigate = { route -> navController.navigate(route) },
+                        onNavigate = ::navigateTo,
                     )
                 }
                 composable(Routes.LEDGER) {
@@ -327,7 +336,9 @@ fun AppNavHost(
                     ContactsScreen(
                         viewModel {
                             ContactsViewModel(
-                                ContactsRepository(signer = HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL)),
+                                ContactsRepository(
+                                    signer = HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL, signerHosts()),
+                                ),
                             )
                         },
                     )
@@ -341,7 +352,12 @@ fun AppNavHost(
                     BillsScreen(
                         viewModel {
                             BillsViewModel(
-                                BillsRepository(signer = HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL)),
+                                BillsRepository(
+                                    signer = HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL, signerHosts()),
+                                ),
+                                ContactsRepository(
+                                    signer = HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL, signerHosts()),
+                                ),
                             )
                         },
                     )

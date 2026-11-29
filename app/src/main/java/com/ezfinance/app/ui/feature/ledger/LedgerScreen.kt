@@ -1,5 +1,6 @@
 package com.ezfinance.app.ui.feature.ledger
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,12 +62,12 @@ private fun KpiBand(state: LedgerUiState) {
 @Composable
 private fun FilterBar(state: LedgerUiState, viewModel: LedgerViewModel) {
     EZField("Search", state.query, viewModel::onQuery)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("all" to "All", "in" to "You Gave", "out" to "You Got").forEach { (value, label) ->
             FilterChip(selected = state.type == value, onClick = { viewModel.onType(value) }, label = { Text(label) })
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DatePreset.entries.forEach { preset ->
             FilterChip(
                 selected = state.preset == preset,
@@ -89,7 +90,7 @@ private fun FilterBar(state: LedgerUiState, viewModel: LedgerViewModel) {
         EZField("From (YYYY-MM-DD)", state.customFrom, viewModel::onCustomFrom)
         EZField("To (YYYY-MM-DD)", state.customTo, viewModel::onCustomTo)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("recent" to "Recent", "highest" to "Highest", "least" to "Least").forEach { (value, label) ->
             FilterChip(selected = state.sort == value, onClick = { viewModel.onSort(value) }, label = { Text(label) })
         }
@@ -140,9 +141,9 @@ private fun EntryDrawer(state: LedgerUiState, viewModel: LedgerViewModel) {
             FilterChip(selected = state.direction == "in", onClick = { viewModel.onDirection("in") }, label = { Text("You Gave") })
             FilterChip(selected = state.direction == "out", onClick = { viewModel.onDirection("out") }, label = { Text("You Got") })
         }
-        EZField("Amount", state.amount, viewModel::onAmount, error = state.formError)
+        EZField("Amount", state.amount, viewModel::onAmount)
         EZField("Contact ID (optional)", state.contactId, viewModel::onFormContact)
-        EZField("Date (YYYY-MM-DD)", state.date, viewModel::onDate, error = state.formError)
+        EZField("Date (YYYY-MM-DD)", state.date, viewModel::onDate)
         EZField("Description", state.description, viewModel::onDescription)
         EZField("Notes (optional)", state.notes, viewModel::onNotes)
         state.formError?.let {

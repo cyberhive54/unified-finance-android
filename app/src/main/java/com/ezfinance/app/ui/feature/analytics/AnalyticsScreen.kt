@@ -71,8 +71,8 @@ private fun RowScope.Picker(label: String, options: List<String>, onSelect: (Int
 }
 
 @Composable
-private fun Delta(value: Double?) {
-    val text = formatDelta(value)
+private fun Delta(value: Double?, unit: String = "%") {
+    val text = formatDelta(value, unit)
     if (text == null) {
         Text("No prior month to compare", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     } else {
@@ -82,11 +82,11 @@ private fun Delta(value: Double?) {
 }
 
 @Composable
-private fun RowScope.KpiCell(label: String, value: String, delta: Double?) {
+private fun RowScope.KpiCell(label: String, value: String, delta: Double?, unit: String = "%") {
     Column(Modifier.weight(1f)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-        Delta(delta)
+        Delta(delta, unit)
     }
 }
 
@@ -99,7 +99,7 @@ private fun KpiBand(kpis: AnalyticsKpis) {
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            KpiCell("Savings rate", String.format(java.util.Locale.US, "%.1f%%", kpis.savingsRate), kpis.deltas["savingsRate"])
+            KpiCell("Savings rate", String.format(java.util.Locale.US, "%.1f%%", kpis.savingsRate), kpis.deltas["savingsRate"], "pp")
             KpiCell("Net", money("USD", kpis.net), kpis.deltas["net"])
         }
     }
@@ -159,7 +159,20 @@ fun AnalyticsScreen(viewModel: AnalyticsViewModel, modifier: Modifier = Modifier
                 val result = state.result!!
                 LazyColumn(Modifier.fillMaxSize().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { KpiBand(analyticsKpis(result)) }
-                    item { Text("Transfers excluded: ${result.transfers}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    item {
+                        Text(
+                            "Figures use stored USD snapshots · transfers excluded: ${result.transfers}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (result.unconverted > 0) {
+                            Text(
+                                "${result.unconverted} rows had no USD rate and were excluded — no 1:1 rate was assumed.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                     item {
                         if (state.showTable) {
                             EZCard {

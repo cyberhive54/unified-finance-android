@@ -10,10 +10,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -86,8 +90,8 @@ private fun FilterBar(state: TransactionsUiState, viewModel: TransactionsViewMod
 private fun AddTransactionForm(state: TransactionsUiState, viewModel: TransactionsViewModel) {
     EZCard {
         Text("New transaction", style = MaterialTheme.typography.titleMedium)
-        EZField("Description", state.description, viewModel::onDescriptionChange, error = state.formError)
-        EZField("Amount", state.amount, viewModel::onAmountChange, error = state.formError)
+        EZField("Description", state.description, viewModel::onDescriptionChange)
+        EZField("Amount", state.amount, viewModel::onAmountChange)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = state.newDirection == "out",
@@ -100,8 +104,8 @@ private fun AddTransactionForm(state: TransactionsUiState, viewModel: Transactio
                 label = { Text("Income") },
             )
         }
-        EZField("Date (YYYY-MM-DD)", state.date, viewModel::onDateChange, error = state.formError)
-        EZField("Account ID", state.accountId, viewModel::onAccountChange, error = state.formError)
+        EZField("Date (YYYY-MM-DD)", state.date, viewModel::onDateChange)
+        EZField("Account ID", state.accountId, viewModel::onAccountChange)
         EZField("Category ID (optional)", state.categoryId, viewModel::onCategoryChange)
         state.formError?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
@@ -141,6 +145,18 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
             }
         }
 
-        if (state.showAdd) AddTransactionForm(state, viewModel)
+    }
+    if (state.showAdd) {
+        @OptIn(ExperimentalMaterial3Api::class)
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = viewModel::closeAdd,
+            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            androidx.compose.foundation.layout.Column(
+                Modifier.fillMaxWidth().padding(16.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+            ) {
+                AddTransactionForm(state, viewModel)
+            }
+        }
     }
 }

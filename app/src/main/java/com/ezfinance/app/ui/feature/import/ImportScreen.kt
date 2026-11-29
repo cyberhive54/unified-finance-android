@@ -29,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import android.provider.OpenableColumns
+import java.io.InputStream
 import com.ezfinance.app.ui.common.EZButton
 import com.ezfinance.app.ui.common.EZCard
 import com.ezfinance.app.ui.common.EZField
@@ -36,6 +38,21 @@ import com.ezfinance.app.ui.common.EZField
 private val STEPS = listOf("Upload file", "Map headers", "Review & correct")
 private val PERSONAL_FIELDS = listOf("date", "type", "amount", "description", "account_id", "category", "notes")
 private val LEDGER_FIELDS = listOf("contact_name", "date", "you_give", "you_got", "description", "notes")
+private const val MAX_CSV_BYTES = 5L * 1024 * 1024
+
+private fun readBounded(stream: InputStream): String {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8 * 1024)
+    var total = 0L
+    while (true) {
+        val read = stream.read(buffer)
+        if (read < 0) break
+        total += read
+        if (total > MAX_CSV_BYTES) error("CSV is larger than 5 MB")
+        out.write(buffer, 0, read)
+    }
+    return out.toString(Charsets.UTF_8.name())
+}
 
 @Composable
 private fun StepIndicator(state: ImportScreenState) {
@@ -66,15 +83,33 @@ private fun SourcePicker(state: ImportScreenState, viewModel: ImportViewModel) {
 @Composable
 private fun UploadStep(viewModel: ImportViewModel) {
     val context = LocalContext.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        if (text != null) viewModel.onCsv(text)
+        var name = "import.csv"
+        var size = -1L
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    name = cursor.getString(0) ?: name
+                    size = cursor.getLong(1)
+                }
+            }
+        if (size > MAX_CSV_BYTES) {
+            viewModel.onFileError("CSV file is too large (5 MB maximum)")
+            return@rememberLauncherForActivityResult
+        }
+        val text = try {
+            context.contentResolver.openInputStream(uri)?.use { readBounded(it) }
+        } catch (error: IllegalStateException) {
+            viewModel.onFileError(error.message ?: "CSV could not be read")
+            null
+        }
+        if (text != null) viewModel.onCsv(text, name, if (size >= 0) size else text.toByteArray().size.toLong())
     }
     EZCard {
         Text("Choose a CSV file", style = MaterialTheme.typography.titleMedium)
         Text("Maximum 5 MB and 500 rows. Columns are mapped in the next step.", style = MaterialTheme.typography.bodyMedium)
-        TextButton(onClick = { picker.launch("text/*") }) { Text("Choose file") }
+        TextButton(onClick = { picker.launch(arrayOf("text/csv", "text/*", "application/*")) }) { Text("Choose file") }
     }
 }
 

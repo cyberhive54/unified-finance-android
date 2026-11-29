@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.ezfinance.app.data.model.BillInput
 import com.ezfinance.app.data.model.BillRow
 import com.ezfinance.app.data.repository.BillsRepository
+import com.ezfinance.app.data.repository.ContactsRepository
 import com.ezfinance.app.data.repository.validateBill
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,7 @@ sealed interface BillDrawer {
 
 data class BillsUiState(
     val bills: List<BillRow> = emptyList(),
+    val contactNames: Map<String, String> = emptyMap(),
     val isLoading: Boolean = false,
     val error: String? = null,
     val drawer: BillDrawer = BillDrawer.None,
@@ -65,7 +67,10 @@ fun validateBillForm(state: BillsUiState): String? {
 fun billRow(number: String?, date: String?, amount: String?, contact: String?): Pair<String, String> =
     "${number ?: "—"} · ${date ?: "—"}" to "${amount ?: "—"} · ${contact ?: "—"}"
 
-class BillsViewModel(private val repository: BillsRepository) : ViewModel() {
+class BillsViewModel(
+    private val repository: BillsRepository,
+    private val contactsRepository: ContactsRepository,
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BillsUiState())
     val uiState: StateFlow<BillsUiState> = _uiState.asStateFlow()
@@ -74,7 +79,11 @@ class BillsViewModel(private val repository: BillsRepository) : ViewModel() {
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
             repository.load().fold(
-                onSuccess = { bills -> _uiState.update { it.copy(bills = bills, isLoading = false, error = null) } },
+                onSuccess = { bills ->
+                    val names = runCatching { contactsRepository.load().getOrThrow().contacts.associate { it.contact.id to it.contact.name } }
+                        .getOrDefault(emptyMap())
+                    _uiState.update { it.copy(bills = bills, contactNames = names, isLoading = false, error = null) }
+                },
                 onFailure = { failure ->
                     _uiState.update { current ->
                         current.copy(isLoading = false, error = failure.message ?: "Could not load bills")

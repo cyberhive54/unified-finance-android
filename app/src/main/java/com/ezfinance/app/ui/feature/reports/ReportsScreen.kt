@@ -16,11 +16,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -38,6 +41,7 @@ import com.ezfinance.app.ui.common.EZErrorState
 import com.ezfinance.app.ui.common.EZField
 import com.ezfinance.app.ui.common.EZSkeleton
 import com.ezfinance.app.ui.common.money
+import com.ezfinance.app.ui.navigation.Routes
 
 @Composable
 private fun RowScope.PresetPicker(state: ReportsUiState, viewModel: ReportsViewModel) {
@@ -90,8 +94,8 @@ private fun ExportPanel(onClose: () -> Unit, onImport: () -> Unit, onExport: () 
     EZCard {
         Text("Export", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         Text(
-            "The single CSV wizard and ZIP exporter arrive with the export task. " +
-                "They will write personal.csv, ledger.csv, groups.csv and snapshot.json from this unified view.",
+            "Export writes personal.csv, ledger.csv, groups.csv and snapshot.json from this unified view. " +
+                "Import uses one wizard for personal finance and ledger rows.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -99,6 +103,25 @@ private fun ExportPanel(onClose: () -> Unit, onImport: () -> Unit, onExport: () 
         TextButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Import CSV") }
         message?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Close") }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("DEPRECATION")
+@Composable
+private fun ExportSheet(
+    state: ReportsUiState,
+    onDismiss: () -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            ExportPanel(onDismiss, onImport, onExport, state.exportMessage)
+        }
     }
 }
 
@@ -186,6 +209,13 @@ fun ReportsScreen(
         if (state.preset == DatePreset.CUSTOM) {
             EZField("From (YYYY-MM-DD)", state.customFrom, viewModel::onCustomFrom)
             EZField("To (YYYY-MM-DD)", state.customTo, viewModel::onCustomTo)
+            if (state.customFrom.isNotBlank() != state.customTo.isNotBlank()) {
+                Text(
+                    "Enter both dates to apply a custom range.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             TextButton(onClick = viewModel::load, modifier = Modifier.fillMaxWidth()) { Text("Apply range") }
         }
 
@@ -250,13 +280,13 @@ fun ReportsScreen(
             }
         }
 
-        if (state.showExport) {
-            ExportPanel(
-                onClose = viewModel::toggleExport,
-                onImport = { onNavigate("import") },
-                onExport = { exportLauncher.launch("ezfinance-export.zip") },
-                message = state.exportMessage,
-            )
-        }
+    }
+    if (state.showExport) {
+        ExportSheet(
+            state = state,
+            onDismiss = viewModel::toggleExport,
+            onImport = { onNavigate(Routes.IMPORT) },
+            onExport = { exportLauncher.launch("ezfinance-export.zip") },
+        )
     }
 }

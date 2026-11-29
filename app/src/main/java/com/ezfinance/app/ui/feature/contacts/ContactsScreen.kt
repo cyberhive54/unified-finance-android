@@ -84,8 +84,16 @@ private fun Avatar(name: String, color: Color) {
 @Composable
 private fun KpiBand(state: ContactsUiState) {
     val contacts = state.snapshot?.contacts.orEmpty()
-    val owed = contacts.sumOf { maxOf(0.0, it.balance) }
-    val owe = contacts.sumOf { maxOf(0.0, -it.balance) }
+    val owed = LinkedHashMap<String, Double>()
+    val owe = LinkedHashMap<String, Double>()
+    contacts.forEach { summary ->
+        if (summary.balance > 0) owed[summary.currency] = (owed[summary.currency] ?: 0.0) + summary.balance
+        else if (summary.balance < 0) owe[summary.currency] = (owe[summary.currency] ?: 0.0) - summary.balance
+    }
+    val net = LinkedHashMap<String, Double>()
+    (owed.keys + owe.keys).distinct().forEach { currency ->
+        net[currency] = (owed[currency] ?: 0.0) - (owe[currency] ?: 0.0)
+    }
     EZCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
@@ -94,18 +102,18 @@ private fun KpiBand(state: ContactsUiState) {
             }
             Column(Modifier.weight(1f)) {
                 Text("You are owed", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(money("USD", owed), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(money(owed), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             }
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
                 Text("You owe", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(money("USD", owe), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(money(owe), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             }
             Column(Modifier.weight(1f)) {
                 Text("Net", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(money("USD", owed - owe), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(money(net), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             }
         }
     }
@@ -116,11 +124,11 @@ private fun SortControl(state: ContactsUiState, viewModel: ContactsViewModel) {
     var expanded by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
         TextButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(sortLabel(state.sort))
+            Text(sortDisplayLabel(state.sort))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             ContactSort.entries.forEach { sort ->
-                DropdownMenuItem(text = { Text(sortLabel(sort.key)) }, onClick = {
+                DropdownMenuItem(text = { Text(sortDisplayLabel(sort.key)) }, onClick = {
                     viewModel.selectSort(sort.key)
                     expanded = false
                 })
@@ -169,6 +177,7 @@ private fun ContactForm(state: ContactsUiState, viewModel: ContactsViewModel) {
 
 @Composable
 private fun ContactDetail(state: ContactsUiState, id: String, viewModel: ContactsViewModel) {
+    var showTrendTable by remember { mutableStateOf(false) }
     val summary = state.snapshot?.contacts?.firstOrNull { it.contact.id == id }
     val contact = summary?.contact
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -183,12 +192,31 @@ private fun ContactDetail(state: ContactsUiState, id: String, viewModel: Contact
         }
         Text(contact.type, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         summary.activity.let { stats ->
-            Text("Balance ${money("USD", summary.balance)}", style = MaterialTheme.typography.bodyMedium)
+            Text("Balance ${money(summary.currency, summary.balance)}", style = MaterialTheme.typography.bodyMedium)
             Text("${stats.count} entries · last ${stats.lastDate.ifBlank { "—" }}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(12.dp))
         Text("Six-month trend", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-        TrendBars(contactTrend(state.entries, id, state.today))
+        FilterChip(
+            selected = showTrendTable,
+            onClick = { showTrendTable = !showTrendTable },
+            label = { Text(if (showTrendTable) "Show chart" else "Show data table") },
+        )
+        val trend = contactTrend(state.entries, id, state.today)
+        if (showTrendTable) {
+            trend.forEach { point ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(point.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        "in ${money("USD", point.income)} · out ${money("USD", point.expenses)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        } else {
+            TrendBars(trend)
+        }
         TextButton(onClick = { viewModel.openEdit(id) }, modifier = Modifier.fillMaxWidth()) { Text("Edit") }
         TextButton(onClick = { viewModel.openDelete(id) }, modifier = Modifier.fillMaxWidth()) { Text("Delete") }
     }
@@ -249,7 +277,7 @@ fun ContactsScreen(viewModel: ContactsViewModel, modifier: Modifier = Modifier) 
         EZField("Search", state.query, viewModel::onQuery)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ContactView.entries.forEach { view ->
-                FilterChip(selected = state.view == view.key, onClick = { viewModel.selectView(view.key) }, label = { Text(view.key) })
+                FilterChip(selected = state.view == view.key, onClick = { viewModel.selectView(view.key) }, label = { Text(viewLabel(view.key)) })
             }
         }
         SortControl(state, viewModel)
@@ -270,8 +298,12 @@ fun ContactsScreen(viewModel: ContactsViewModel, modifier: Modifier = Modifier) 
                 when (state.view) {
                     ContactView.GRID.key -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize().weight(1f)) {
                         items(results, key = { it.contact.id }) { scored ->
-                            HighlightedName(scored.contact.name, state.query)
-                            Text(avatarInitial(scored.contact.name), style = MaterialTheme.typography.labelSmall)
+                            Pressable(onClick = { viewModel.openDetail(scored.contact.id) }) {
+                                EZCard {
+                                    HighlightedName(scored.contact.name, state.query)
+                                    Text(avatarInitial(scored.contact.name), style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
                         }
                     }
                     ContactView.LIST.key -> LazyColumn(Modifier.fillMaxSize().weight(1f)) {

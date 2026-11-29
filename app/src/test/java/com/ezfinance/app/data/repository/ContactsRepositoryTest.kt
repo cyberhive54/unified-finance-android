@@ -60,7 +60,7 @@ private class FakeContactsSource(
         )
         return contacts[index]
     }
-    override suspend fun hardDelete(userId: String, id: String) {
+    suspend fun hardDelete(userId: String, id: String) {
         hardDeletes.add(id)
         contacts.removeAll { it.id == id }
     }

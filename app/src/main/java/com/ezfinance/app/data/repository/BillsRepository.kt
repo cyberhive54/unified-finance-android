@@ -53,7 +53,6 @@ interface BillsDataSource {
     suspend fun listActivity(userId: String): List<ActivityInsert>
     suspend fun insertBill(row: BillInsert): BillRow
     suspend fun insertAttachment(row: AttachmentInsert): AttachmentInsert
-    suspend fun hardDelete(userId: String, id: String)
     suspend fun insertActivity(row: ActivityInsert): ActivityInsert
 }
 
@@ -76,12 +75,6 @@ class SupabaseBillsDataSource : BillsDataSource {
     override suspend fun insertAttachment(row: AttachmentInsert) = postgrest["attachments"]
         .insert(row) { select() }
         .decodeSingle<AttachmentInsert>()
-
-    override suspend fun hardDelete(userId: String, id: String) {
-        postgrest["ledger_bills"].delete {
-            filter { eq("id", id); eq("user_id", userId) }
-        }
-    }
 
     override suspend fun insertActivity(row: ActivityInsert) = postgrest["activity"]
         .insert(row) { select() }
@@ -148,6 +141,7 @@ class BillsRepository(
     suspend fun uploadImage(bytes: ByteArray, mime: String): Result<BillUpload> = runCatching {
         val bridge = signer ?: error("Attachments signer is not configured")
         val signature: SignerResponse = bridge.sign(billSignerRequest(mime, bytes.size)).getOrThrow()
+        require(signature.cloudName.matches(Regex("[A-Za-z0-9_-]+"))) { "Invalid Cloudinary cloud name" }
         val boundary = "----EZfinanceBillBoundary"
         val connection = URL("https://api.cloudinary.com/v1_1/${signature.cloudName}/image/upload")
             .openConnection() as HttpURLConnection
@@ -155,8 +149,10 @@ class BillsRepository(
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
         val body = ByteArrayOutputStream().apply {
-            fun field(name: String, value: String) =
-                write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n".toByteArray())
+            fun field(name: String, value: String) {
+                val safe = safeMultipartValue(value, boundary)
+                write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$safe\r\n".toByteArray())
+            }
             field("api_key", signature.apiKey)
             field("timestamp", signature.timestamp.toString())
             field("signature", signature.signature)
@@ -167,11 +163,11 @@ class BillsRepository(
             write("\r\n--$boundary--\r\n".toByteArray())
         }.toByteArray()
         connection.outputStream.use { it.write(body) }
-        val response = connection.inputStream.bufferedReader().use { it.readText() }
+        val response = readBounded(connection.inputStream)
         val json = billJson.parseToJsonElement(response).jsonObject
         val url = json["secure_url"]?.jsonPrimitive?.content.orEmpty()
         val publicId = json["public_id"]?.jsonPrimitive?.content.orEmpty()
-        require(validHttpsImageUrl(url)) { "Cloudinary did not return a secure URL" }
+        require(validCloudinaryUrl(url)) { "Cloudinary did not return a secure URL" }
         BillUpload(url, publicId)
     }
 

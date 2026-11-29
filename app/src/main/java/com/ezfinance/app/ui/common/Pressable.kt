@@ -17,7 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.AccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import com.ezfinance.app.ui.theme.LocalReduceMotion
@@ -36,6 +39,7 @@ fun Pressable(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val context = LocalContext.current
+    val commit = onClick
     val vibrator = remember { context.getSystemService(Vibrator::class.java) }
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
@@ -69,7 +73,16 @@ fun Pressable(
                     }
                 }
             }
-            .semantics(mergeDescendants = true) { role = Role.Button },
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                if (!enabled) this[SemanticsProperties.Disabled] = Unit
+                if (enabled) {
+                    this[SemanticsActions.OnClick] = AccessibilityAction(label = null) {
+                        commit()
+                        true
+                    }
+                }
+            },
         content = content,
     )
 }
