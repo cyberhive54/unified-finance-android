@@ -1,9 +1,15 @@
 package com.ezfinance.app.ui.navigation
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,89 +17,94 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.ezfinance.app.R
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ezfinance.app.BuildConfig
+import com.ezfinance.app.R
+import com.ezfinance.app.data.SessionRepository
 import com.ezfinance.app.data.repository.AccountsRepository
 import com.ezfinance.app.data.repository.AnalyticsRepository
-import com.ezfinance.app.data.repository.ContactsRepository
-import com.ezfinance.app.data.repository.ExportRepository
-import com.ezfinance.app.data.repository.HttpSignerBridge
 import com.ezfinance.app.data.repository.BillsRepository
 import com.ezfinance.app.data.repository.BudgetRepository
-import com.ezfinance.app.data.SessionRepository
-import com.ezfinance.app.data.repository.GroupsRepository
+import com.ezfinance.app.data.repository.ContactsRepository
+import com.ezfinance.app.data.repository.ExportRepository
 import com.ezfinance.app.data.repository.GoalsRepository
+import com.ezfinance.app.data.repository.GroupsRepository
+import com.ezfinance.app.data.repository.HttpSignerBridge
 import com.ezfinance.app.data.repository.LedgerRepository
 import com.ezfinance.app.data.repository.OverviewRepository
 import com.ezfinance.app.data.repository.ReportsRepository
 import com.ezfinance.app.data.repository.SettingsRepository
 import com.ezfinance.app.data.repository.TransactionsRepository
-import com.ezfinance.app.ui.common.EZCard
 import com.ezfinance.app.ui.common.GlassSurface
 import com.ezfinance.app.ui.common.Pressable
+import com.ezfinance.app.ui.common.motionSpec
 import com.ezfinance.app.ui.feature.accounts.AccountsScreen
 import com.ezfinance.app.ui.feature.accounts.AccountsViewModel
 import com.ezfinance.app.ui.feature.analytics.AnalyticsScreen
-import com.ezfinance.app.ui.feature.contacts.ContactsScreen
-import com.ezfinance.app.ui.feature.contacts.ContactsViewModel
 import com.ezfinance.app.ui.feature.analytics.AnalyticsViewModel
 import com.ezfinance.app.ui.feature.bills.BillsScreen
 import com.ezfinance.app.ui.feature.bills.BillsViewModel
 import com.ezfinance.app.ui.feature.budget.BudgetScreen
 import com.ezfinance.app.ui.feature.budget.BudgetViewModel
-import com.ezfinance.app.ui.feature.overview.OverviewScreen
+import com.ezfinance.app.ui.feature.contacts.ContactsScreen
+import com.ezfinance.app.ui.feature.contacts.ContactsViewModel
+import com.ezfinance.app.ui.feature.export.ExportScreen
+import com.ezfinance.app.ui.feature.export.ExportViewModel
+import com.ezfinance.app.ui.feature.goals.GoalsScreen
+import com.ezfinance.app.ui.feature.goals.GoalsViewModel
 import com.ezfinance.app.ui.feature.groups.GroupsScreen
 import com.ezfinance.app.ui.feature.groups.GroupsViewModel
-import com.ezfinance.app.ui.feature.goals.GoalsScreen
 import com.ezfinance.app.ui.feature.import.ImportScreen
 import com.ezfinance.app.ui.feature.import.ImportViewModel
 import com.ezfinance.app.ui.feature.ledger.LedgerScreen
 import com.ezfinance.app.ui.feature.ledger.LedgerViewModel
-import com.ezfinance.app.ui.feature.goals.GoalsViewModel
+import com.ezfinance.app.ui.feature.overview.OverviewScreen
 import com.ezfinance.app.ui.feature.overview.OverviewViewModel
 import com.ezfinance.app.ui.feature.reports.ReportsScreen
 import com.ezfinance.app.ui.feature.reports.ReportsViewModel
 import com.ezfinance.app.ui.feature.settings.SettingsScreen
 import com.ezfinance.app.ui.feature.settings.SettingsViewModel
-import com.ezfinance.app.ui.theme.ThemeStore
 import com.ezfinance.app.ui.feature.transactions.TransactionsScreen
 import com.ezfinance.app.ui.feature.transactions.TransactionsViewModel
+import com.ezfinance.app.ui.theme.LocalReduceMotion
+import com.ezfinance.app.ui.theme.ThemeStore
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
@@ -102,35 +113,31 @@ private fun signerHosts(): List<String> = BuildConfig.ATTACHMENTS_SIGNER_HOSTS
     .map { it.trim().lowercase() }
     .filter { it.isNotEmpty() }
 
-private fun iconFor(route: String): ImageVector = when (route) {
-    Routes.OVERVIEW -> Icons.Filled.Home
-    Routes.TRANSACTIONS -> Icons.AutoMirrored.Filled.List
-    Routes.ACCOUNTS -> Icons.Filled.AccountCircle
-    Routes.GROUPS -> Icons.Filled.Person
-    Routes.SETTINGS -> Icons.Filled.Settings
-    else -> Icons.Filled.Home
+private fun hubIcon(hub: String): ImageVector = when (hub) {
+    Hubs.DASHBOARD -> Icons.Filled.Home
+    Hubs.FINANCE -> Icons.Filled.AccountCircle
+    Hubs.LEDGER -> Icons.AutoMirrored.Filled.List
+    Hubs.SPLITEE -> Icons.Filled.Person
+    else -> Icons.Filled.Settings
 }
 
-/**
- * The recorded page ground and the glass bar are siblings: the bar samples the
- * page behind it, never a source nested inside itself (which would stop AGSL).
- */
+/** The recorded page ground and the glass dock are siblings; one backdrop source feeds both. */
 @Composable
 private fun GlassAppScaffold(
     modifier: Modifier = Modifier,
-    bottomBar: @Composable () -> Unit,
+    dock: @Composable () -> Unit,
+    panel: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
     val backdrop = rememberLayerBackdrop()
     Box(modifier.fillMaxSize()) {
-        // Paint the theme canvas; otherwise the white Activity window shows
-        // through in dark mode while the cards are dark.
         Box(
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .layerBackdrop(backdrop),
         ) { content() }
+        panel()
         GlassSurface(
             backdrop = backdrop,
             modifier = Modifier
@@ -138,78 +145,129 @@ private fun GlassAppScaffold(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .height(76.dp),
-            content = { bottomBar() },
+            content = { dock() },
         )
     }
 }
 
+/** Five slots; four hubs stretch into a capsule while Settings stays a plain route. */
 @Composable
-private fun GlassBottomBar(
+private fun MorphingDock(
+    state: DockUiState,
     current: String,
-    menuOpen: Boolean,
-    onSelect: (String) -> Unit,
-    onMenu: () -> Unit,
+    onHubTap: (String) -> Unit,
+    onHome: () -> Unit,
+    onBack: () -> Unit,
 ) {
+    val reduceMotion = LocalReduceMotion.current
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Routes.bottomTabs.forEach { route ->
-            Pressable(onClick = { onSelect(route) }, modifier = Modifier.weight(1f)) {
-                val active = route == current
-                val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(iconFor(route), contentDescription = null, tint = color)
-                    Text(Routes.label(route), style = MaterialTheme.typography.labelSmall, color = color)
+        Hubs.all.forEach { hub ->
+            val selected = state.selectedHub == hub
+            val width by animateDpAsState(
+                targetValue = if (selected && hub != Hubs.SETTINGS) 168.dp else 56.dp,
+                animationSpec = motionSpec(reduceMotion),
+                label = "dock-width",
+            )
+            val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            Pressable(onClick = { onHubTap(hub) }, modifier = Modifier.width(width)) {
+                if (selected && hub != Hubs.SETTINGS) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (DockGraph.canGoBack(current, hub)) {
+                            IconButton(onClick = onHome, modifier = Modifier.size(40.dp)) {
+                                Icon(Icons.Filled.Home, contentDescription = "Module home", tint = color)
+                            }
+                            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = color,
+                                )
+                            }
+                        }
+                        Text(
+                            DockGraph.pageLabel(current) ?: DockGraph.label(hub),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = color,
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(hubIcon(hub), contentDescription = DockGraph.label(hub), tint = color)
+                        Text(
+                            DockGraph.label(hub).take(4),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = color,
+                        )
+                    }
                 }
-            }
-        }
-        Pressable(onClick = onMenu, modifier = Modifier.weight(1f)) {
-            val color = if (menuOpen || isMenuRoute(current)) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(Icons.Filled.Menu, contentDescription = "More modules", tint = color)
-                Text("Menu", style = MaterialTheme.typography.labelSmall, color = color)
             }
         }
     }
 }
 
-/** Modal sheet of the seven slice-2 destinations, reachable from the Menu bottom-bar item. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Suppress("DEPRECATION") // rememberBottomSheetState migration tracked for a later slice.
+/** Animated card anchored above the stretched capsule; a solid surface avoids glass-on-glass. */
 @Composable
-private fun MoreModulesSheet(
-    onDismiss: () -> Unit,
+private fun ModulePanel(
+    state: DockUiState,
+    current: String,
     onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    val hub = state.selectedHub ?: return
+    if (hub == Hubs.SETTINGS) return
+    val reduceMotion = LocalReduceMotion.current
+    val origin = TransformOrigin(0.5f, 1f)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 88.dp),
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text("More modules", style = MaterialTheme.typography.titleLarge)
-            LazyColumn(Modifier.fillMaxWidth()) {
-                items(Routes.menuTabs, key = { it }) { route ->
-                    Pressable(onClick = { onSelect(route) }, modifier = Modifier.fillMaxWidth()) {
-                        EZCard(Modifier.fillMaxWidth()) {
-                            Text(
-                                Routes.label(route),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
+        AnimatedVisibility(
+            visible = state.panelOpen,
+            enter = scaleIn(animationSpec = motionSpec(reduceMotion), initialScale = 0.92f, transformOrigin = origin) +
+                fadeIn(animationSpec = motionSpec(reduceMotion)),
+            exit = scaleOut(animationSpec = motionSpec(reduceMotion), targetScale = 0.92f, transformOrigin = origin) +
+                fadeOut(animationSpec = motionSpec(reduceMotion)),
+        ) {
+        Column(
+            Modifier
+                .fillMaxWidth(0.7f)
+                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+                .padding(12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    DockGraph.label(hub),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onDismiss) { Text("Close") }
+            }
+            Spacer(Modifier.height(4.dp))
+            DockGraph.pages[hub].orEmpty().forEach { page ->
+                Pressable(onClick = { onSelect(page.route) }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            page.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (page.route == current) {
+                            Text("●", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
-                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }
+        }
         }
     }
 }
@@ -235,18 +293,7 @@ private fun BrandBar() {
     }
 }
 
-@Composable
-private fun ModulePlaceholder(title: String) {
-    Column(Modifier.fillMaxSize().padding(24.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineMedium)
-        Text("Module UI arrives in a later task.", style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-/**
- * One NavHost, one back stack, one glass bottom bar. No document-tab system:
- * that belongs to the web shell, not the phone app.
- */
+/** One NavHost, one back stack, four module hubs behind a five-slot morphing dock. */
 @Composable
 fun AppNavHost(
     modifier: Modifier = Modifier,
@@ -254,11 +301,21 @@ fun AppNavHost(
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val current = backStackEntry?.destination?.route ?: Routes.OVERVIEW
-    var showMenu by remember { mutableStateOf(false) }
+    var dock by remember { mutableStateOf(DockUiState()) }
+
+    BackHandler(enabled = dock.panelOpen) { dock = dock.copy(panelOpen = false) }
+
+    LaunchedEffect(current) {
+        val hub = DockGraph.hubFor(current)
+        if (hub != null && hub != dock.selectedHub) dock = DockUiState(hub, false)
+    }
 
     fun navigateTo(target: String) {
-        if (target == Routes.IMPORT) {
-            navController.navigate(Routes.IMPORT)
+        DockGraph.hubFor(target)?.let { hub ->
+            dock = dock.copy(selectedHub = hub)
+        }
+        if (target == Routes.IMPORT || target == Routes.EXPORT) {
+            navController.navigate(target)
             return
         }
         val next = singlePathNavigate(current, target)
@@ -271,16 +328,48 @@ fun AppNavHost(
         }
     }
 
+    fun onHubTap(hub: String) {
+        if (hub == Hubs.SETTINGS) {
+            dock = DockUiState(Hubs.SETTINGS, false)
+            navigateTo(Routes.SETTINGS)
+            return
+        }
+        val before = dock.selectedHub
+        dock = dockTap(dock, hub)
+        if (before != hub) navigateTo(DockGraph.root(hub))
+    }
+
+    fun goHome() {
+        val hub = dock.selectedHub ?: return
+        val root = DockGraph.root(hub)
+        dock = DockUiState(hub, false)
+        navController.navigate(root) { popUpTo(root) { inclusive = true } }
+    }
+
+    fun goBack() {
+        val hub = dock.selectedHub ?: return
+        if (DockGraph.canGoBack(current, hub)) navController.popBackStack()
+    }
+
     Column(modifier.fillMaxSize()) {
         BrandBar()
         GlassAppScaffold(
             modifier = Modifier.weight(1f),
-            bottomBar = {
-                GlassBottomBar(
+            dock = {
+                MorphingDock(
+                    state = dock,
                     current = current,
-                    menuOpen = showMenu,
+                    onHubTap = ::onHubTap,
+                    onHome = ::goHome,
+                    onBack = ::goBack,
+                )
+            },
+            panel = {
+                ModulePanel(
+                    state = dock,
+                    current = current,
                     onSelect = ::navigateTo,
-                    onMenu = { showMenu = !showMenu },
+                    onDismiss = { dock = dock.copy(panelOpen = false) },
                 )
             },
         ) {
@@ -344,10 +433,9 @@ fun AppNavHost(
                     )
                 }
                 composable(Routes.IMPORT) {
-                    ImportScreen(
-                        viewModel { ImportViewModel(TransactionsRepository(), LedgerRepository()) },
-                    )
+                    ImportScreen(viewModel { ImportViewModel(TransactionsRepository(), LedgerRepository()) })
                 }
+                composable(Routes.EXPORT) { ExportScreen(viewModel { ExportViewModel(ExportRepository()) }) }
                 composable(Routes.BILLS) {
                     BillsScreen(
                         viewModel {
@@ -364,15 +452,5 @@ fun AppNavHost(
                 }
             }
         }
-    }
-
-    if (showMenu) {
-        MoreModulesSheet(
-            onDismiss = { showMenu = false },
-            onSelect = { route ->
-                showMenu = false
-                navigateTo(route)
-            },
-        )
     }
 }

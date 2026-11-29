@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,7 +53,7 @@ import java.net.URL
 private fun RemoteImage(url: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop) {
     var bitmap by remember(url) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var loading by remember(url) { mutableStateOf(true) }
-    var attempt by remember(url) { mutableStateOf(0) }
+    var attempt by remember(url) { mutableIntStateOf(0) }
     LaunchedEffect(url, attempt) {
         loading = true
         bitmap = if (safeViewerUrl(url)) {

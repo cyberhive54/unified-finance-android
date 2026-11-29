@@ -1,6 +1,8 @@
 # Hybrid Module Dock — design spec (discussion approved 2026-11-29)
 
-Status: **designed, not implemented**. This document records the approved concept for the next Android navigation pass. It supersedes the slice-2 Task 0a decision "sixth bottom-bar Menu item opens a modal sheet of seven tiles".
+Status: **implemented 2026-11-29** (automated gate passed; five-theme human smoke pending). This document records the approved concept for the Android navigation redesign. It supersedes the slice-2 Task 0a decision "sixth bottom-bar Menu item opens a modal sheet of seven tiles".
+
+Implementation: `ui/navigation/DockState.kt` (pure graph + tap state machine), `ui/navigation/AppNavHost.kt` (`MorphingDock` + `ModulePanel`), `ui/feature/export/ExportScreen.kt` (Export ZIP utility route). Gate: 152 unit tests pass, `lintDebug` 0 errors.
 
 ## Vision
 

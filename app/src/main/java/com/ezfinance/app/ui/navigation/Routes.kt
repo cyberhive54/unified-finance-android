@@ -21,14 +21,15 @@ object Routes {
     const val CONTACTS = "contacts"
     const val BILLS = "bills"
 
-    /** Utility screens are reachable from module actions, not the bottom bar. */
+    /** Utility screens are reachable from module actions, not the dock. */
     const val IMPORT = "import"
+    const val EXPORT = "export"
 
-    /** Five fixed bottom-bar destinations. */
-    val bottomTabs: List<String> = listOf(OVERVIEW, TRANSACTIONS, ACCOUNTS, GROUPS, SETTINGS)
+    /** Five dock slots; the first four are hubs whose pages live in DockGraph. */
+    val bottomTabs: List<String> = listOf(OVERVIEW, TRANSACTIONS, LEDGER, GROUPS, SETTINGS)
 
-    /** Seven destinations shown in the Menu modal sheet. */
-    val menuTabs: List<String> = listOf(BUDGET, GOALS, ANALYTICS, REPORTS, LEDGER, CONTACTS, BILLS)
+    /** All module destinations reachable through a hub panel. */
+    val menuTabs: List<String> = listOf(ACCOUNTS, BUDGET, GOALS, ANALYTICS, REPORTS, CONTACTS, BILLS)
 
     val all: List<String> = bottomTabs + menuTabs
 
@@ -46,6 +47,7 @@ object Routes {
         CONTACTS -> "Contacts"
         BILLS -> "Bills"
         IMPORT -> "Import"
+        EXPORT -> "Export"
         else -> "Overview"
     }
 }

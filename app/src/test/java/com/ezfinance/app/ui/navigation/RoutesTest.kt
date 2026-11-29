@@ -8,7 +8,7 @@ import org.junit.Test
 class RoutesTest {
 
     @Test
-    fun `graph has 12 unique destinations split five bottom and seven menu`() {
+    fun `graph has five dock slots and seven hub-only module pages`() {
         assertEquals(12, Routes.all.size)
         assertEquals(Routes.all.size, Routes.all.toSet().size)
         assertEquals(5, Routes.bottomTabs.size)
@@ -47,6 +47,7 @@ class RoutesTest {
     @Test
     fun `import is a utility route reachable from module actions only`() {
         assertEquals("Import", Routes.label(Routes.IMPORT))
+        assertEquals("Export", Routes.label(Routes.EXPORT))
         assertFalse(Routes.IMPORT in Routes.all)
         assertFalse(isMenuRoute(Routes.IMPORT))
         assertEquals(Routes.OVERVIEW, singlePathNavigate(Routes.OVERVIEW, Routes.IMPORT))
