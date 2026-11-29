@@ -4,6 +4,17 @@ Status: **implemented 2026-11-29** (automated gate passed; five-theme human smok
 
 Implementation: `ui/navigation/DockState.kt` (pure graph + tap state machine), `ui/navigation/AppNavHost.kt` (`MorphingDock` + `ModulePanel`), `ui/feature/export/ExportScreen.kt` (Export ZIP utility route). Gate: 152 unit tests pass, `lintDebug` 0 errors.
 
+## Glass system (approved 2026-11-30)
+
+The user approved Kyant0/AndroidLiquidGlass as the **single glass foundation for the whole app**, not just the dock. The library was already present (`io.github.kyant0:backdrop`) and is upgraded to stable **2.0.1** (Apache-2.0). Alternatives were evaluated and rejected: KMPLiquidGlass is alpha and built on an older Compose/Kotlin stack; QmDeve and QWEA0 are View-system libraries with JitPack/NDK; BeatWave is GPL-3.0 and may be studied but not copied.
+
+Phased rollout:
+1. Floating `Capsule()` dock with a refracting `GlassPuck` (vibrancy/blur/lens with chromatic aberration, highlight, outer and inner shadow) and a subtle ambient ground so refraction is actually visible over our mostly flat pages. Reduced-motion/reduced-transparency fallbacks preserved.
+2. Shared glass component wrappers — `GlassCard`, `GlassButton`, `GlassPill`, `GlassSheet`, `GlassDialog`, `GlassField` — built on one backdrop host and material presets.
+3. Migrate every screen surface to the wrappers, module by module, with contrast checks and screenshots.
+
+No new dependency family is introduced; only the existing Kyant artifact version changes. No APK is built by an agent — the user authorises each build.
+
 ## Vision
 
 The bottom dock is a floating, theme-aware liquid-glass bar with five slots:

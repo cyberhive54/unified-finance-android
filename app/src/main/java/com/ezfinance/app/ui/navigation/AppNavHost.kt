@@ -44,6 +44,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -72,6 +74,7 @@ import com.ezfinance.app.data.repository.OverviewRepository
 import com.ezfinance.app.data.repository.ReportsRepository
 import com.ezfinance.app.data.repository.SettingsRepository
 import com.ezfinance.app.data.repository.TransactionsRepository
+import com.ezfinance.app.ui.common.GlassPuck
 import com.ezfinance.app.ui.common.GlassSurface
 import com.ezfinance.app.ui.common.Pressable
 import com.ezfinance.app.ui.common.motionSpec
@@ -105,8 +108,12 @@ import com.ezfinance.app.ui.feature.transactions.TransactionsScreen
 import com.ezfinance.app.ui.feature.transactions.TransactionsViewModel
 import com.ezfinance.app.ui.theme.LocalReduceMotion
 import com.ezfinance.app.ui.theme.ThemeStore
+import com.ezfinance.app.ui.theme.LocalAppColors
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.shapes.Capsule
 
 private fun signerHosts(): List<String> = BuildConfig.ATTACHMENTS_SIGNER_HOSTS
     .split(',')
@@ -124,27 +131,31 @@ private fun hubIcon(hub: String): ImageVector = when (hub) {
 /** The recorded page ground and the glass dock are siblings; one backdrop source feeds both. */
 @Composable
 private fun GlassAppScaffold(
+    backdrop: LayerBackdrop,
     modifier: Modifier = Modifier,
     dock: @Composable () -> Unit,
     panel: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val backdrop = rememberLayerBackdrop()
+    val ambient = LocalAppColors.current.accentSoft.copy(alpha = 0.10f)
     Box(modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, ambient)))
                 .layerBackdrop(backdrop),
         ) { content() }
         panel()
         GlassSurface(
             backdrop = backdrop,
+            shape = Capsule(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 12.dp)
                 .navigationBarsPadding()
-                .height(76.dp),
+                .height(72.dp),
             content = { dock() },
         )
     }
@@ -153,6 +164,7 @@ private fun GlassAppScaffold(
 /** Five slots; four hubs stretch into a capsule while Settings stays a plain route. */
 @Composable
 private fun MorphingDock(
+    backdrop: Backdrop,
     state: DockUiState,
     current: String,
     onHubTap: (String) -> Unit,
@@ -168,12 +180,15 @@ private fun MorphingDock(
         Hubs.all.forEach { hub ->
             val selected = state.selectedHub == hub
             val width by animateDpAsState(
-                targetValue = if (selected && hub != Hubs.SETTINGS) 168.dp else 56.dp,
+                targetValue = if (selected && hub != Hubs.SETTINGS) 148.dp else 44.dp,
                 animationSpec = motionSpec(reduceMotion),
                 label = "dock-width",
             )
             val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
             Pressable(onClick = { onHubTap(hub) }, modifier = Modifier.width(width)) {
+                if (selected) {
+                    GlassPuck(backdrop = backdrop, modifier = Modifier.fillMaxSize()) {}
+                }
                 if (selected && hub != Hubs.SETTINGS) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (DockGraph.canGoBack(current, hub)) {
@@ -302,6 +317,7 @@ fun AppNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val current = backStackEntry?.destination?.route ?: Routes.OVERVIEW
     var dock by remember { mutableStateOf(DockUiState()) }
+    val glassBackdrop = rememberLayerBackdrop()
 
     BackHandler(enabled = dock.panelOpen) { dock = dock.copy(panelOpen = false) }
 
@@ -354,9 +370,11 @@ fun AppNavHost(
     Column(modifier.fillMaxSize()) {
         BrandBar()
         GlassAppScaffold(
+            backdrop = glassBackdrop,
             modifier = Modifier.weight(1f),
             dock = {
                 MorphingDock(
+                    backdrop = glassBackdrop,
                     state = dock,
                     current = current,
                     onHubTap = ::onHubTap,

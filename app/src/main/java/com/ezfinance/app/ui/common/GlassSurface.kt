@@ -19,6 +19,9 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
+import com.kyant.shapes.Capsule
 
 /**
  * Real refraction through Kyant Backdrop (AGSL), never alpha+blur.
@@ -51,6 +54,38 @@ fun GlassSurface(
                     blur(8f.dp.toPx())
                     lens(16f.dp.toPx(), 32f.dp.toPx())
                 },
+            ),
+            content = content,
+        )
+    }
+}
+
+/**
+ * The selected element inside a glass container: a true refracting "puck".
+ * Lens samples inward with chromatic aberration, plus a directional highlight
+ * and inner/outer shadows so the capsule reads as thick glass, not a tinted pill.
+ * The backdrop source must be a sibling, never nested inside this surface.
+ */
+@Composable
+fun GlassPuck(
+    backdrop: Backdrop,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val colors = LocalAppColors.current
+    if (LocalReduceTransparency.current) {
+        Box(modifier.background(colors.glass.copy(alpha = 1f), Capsule()), content = content)
+    } else {
+        Box(
+            modifier.drawBackdrop(
+                backdrop = backdrop,
+                shape = { Capsule() },
+                effects = {
+                    lens(10f.dp.toPx(), 14f.dp.toPx(), chromaticAberration = true)
+                },
+                highlight = { Highlight(width = 2.dp) },
+                shadow = { Shadow(radius = 8.dp) },
+                innerShadow = { InnerShadow(radius = 8.dp) },
             ),
             content = content,
         )
