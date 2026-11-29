@@ -1,5 +1,9 @@
 package com.ezfinance.app.ui.feature.auth
 
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.verticalScroll
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +29,7 @@ fun ForgotPasswordScreen(viewModel: AuthViewModel, modifier: Modifier = Modifier
     val inlineError = if (state.failure == AuthFailure.INVALID_INPUT) "Enter a valid email address" else null
 
     Column(
-        modifier.fillMaxSize().padding(24.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Reset password", style = MaterialTheme.typography.headlineMedium)
@@ -48,3 +52,6 @@ fun ForgotPasswordScreen(viewModel: AuthViewModel, modifier: Modifier = Modifier
         }
     }
 }
+
+
+

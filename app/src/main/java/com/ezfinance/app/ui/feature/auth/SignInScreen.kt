@@ -1,5 +1,9 @@
 package com.ezfinance.app.ui.feature.auth
 
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.verticalScroll
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +28,7 @@ fun SignInScreen(viewModel: AuthViewModel, modifier: Modifier = Modifier) {
     val inlineError = if (state.failure == AuthFailure.INVALID_INPUT) "Enter a valid email and password" else null
 
     Column(
-        modifier.fillMaxSize().padding(24.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
     ) {
         Text("Welcome back", style = MaterialTheme.typography.headlineMedium)
@@ -35,7 +39,7 @@ fun SignInScreen(viewModel: AuthViewModel, modifier: Modifier = Modifier) {
         state.failure?.let { failure ->
             if (failure != AuthFailure.INVALID_INPUT) {
                 Text(
-                    "Sign-in failed: ${failure.name.lowercase().replace('_', ' ')}",
+                    authErrorMessage(failure),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelMedium,
                 )
@@ -51,3 +55,6 @@ fun SignInScreen(viewModel: AuthViewModel, modifier: Modifier = Modifier) {
         }
     }
 }
+
+
+

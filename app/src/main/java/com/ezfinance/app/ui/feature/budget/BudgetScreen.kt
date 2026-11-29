@@ -157,7 +157,7 @@ private fun BudgetFormDrawer(state: BudgetUiState, viewModel: BudgetViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             listOf("weekly", "monthly", "yearly", "custom").forEach { value ->
-                FilterChip(
+                FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
                     selected = state.period == value,
                     onClick = { viewModel.onPeriod(value) },
                     label = { Text(periodLabel(value)) },
@@ -411,7 +411,7 @@ fun BudgetScreen(viewModel: BudgetViewModel, modifier: Modifier = Modifier) {
                 KpiBand(budgetKpis(snapshot))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BudgetTab.entries.forEach { tab ->
-                        FilterChip(
+                        FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
                             selected = state.tab == tab.key,
                             onClick = { viewModel.selectTab(tab.key) },
                             label = {
@@ -434,3 +434,4 @@ fun BudgetScreen(viewModel: BudgetViewModel, modifier: Modifier = Modifier) {
         BudgetDrawerSheet(state, state.snapshot!!, viewModel)
     }
 }
+

@@ -302,7 +302,7 @@ fun AppNavHost(
                     AccountsScreen(viewModel { AccountsViewModel(AccountsRepository()) })
                 }
                 composable(Routes.GROUPS) {
-                    GroupsScreen(viewModel { GroupsViewModel(GroupsRepository()) })
+                    GroupsScreen(viewModel { GroupsViewModel(GroupsRepository(), ContactsRepository()) })
                 }
                 composable(Routes.SETTINGS) {
                     val context = LocalContext.current

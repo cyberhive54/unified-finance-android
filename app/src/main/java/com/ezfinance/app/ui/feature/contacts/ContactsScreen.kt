@@ -156,7 +156,7 @@ private fun ContactForm(state: ContactsUiState, viewModel: ContactsViewModel) {
         EZField("Name", state.name, viewModel::onName, error = state.formError)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("customer" to "Customer", "supplier" to "Supplier", "other" to "Other").forEach { (value, label) ->
-                FilterChip(selected = state.type == value, onClick = { viewModel.onType(value) }, label = { Text(label) })
+                FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = state.type == value, onClick = { viewModel.onType(value) }, label = { Text(label) })
             }
         }
         EZField("Phone", state.phone, viewModel::onPhone)
@@ -197,7 +197,7 @@ private fun ContactDetail(state: ContactsUiState, id: String, viewModel: Contact
         }
         Spacer(Modifier.height(12.dp))
         Text("Six-month trend", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-        FilterChip(
+        FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
             selected = showTrendTable,
             onClick = { showTrendTable = !showTrendTable },
             label = { Text(if (showTrendTable) "Show chart" else "Show data table") },
@@ -277,7 +277,7 @@ fun ContactsScreen(viewModel: ContactsViewModel, modifier: Modifier = Modifier) 
         EZField("Search", state.query, viewModel::onQuery)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ContactView.entries.forEach { view ->
-                FilterChip(selected = state.view == view.key, onClick = { viewModel.selectView(view.key) }, label = { Text(viewLabel(view.key)) })
+                FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = state.view == view.key, onClick = { viewModel.selectView(view.key) }, label = { Text(viewLabel(view.key)) })
             }
         }
         SortControl(state, viewModel)
@@ -331,3 +331,4 @@ fun ContactsScreen(viewModel: ContactsViewModel, modifier: Modifier = Modifier) 
 
     if (state.drawer != ContactDrawer.None) ContactDrawerSheet(state, viewModel)
 }
+

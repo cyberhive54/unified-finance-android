@@ -1,5 +1,9 @@
 package com.ezfinance.app.ui.feature.auth
 
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.verticalScroll
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -24,7 +28,7 @@ fun ResetPasswordScreen(viewModel: AuthViewModel, modifier: Modifier = Modifier)
     val inlineError = if (state.failure == AuthFailure.INVALID_INPUT) "Passwords must match and not be empty" else null
 
     Column(
-        modifier.fillMaxSize().padding(24.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Choose a new password", style = MaterialTheme.typography.headlineMedium)
@@ -36,7 +40,7 @@ fun ResetPasswordScreen(viewModel: AuthViewModel, modifier: Modifier = Modifier)
         state.failure?.let { failure ->
             if (failure != AuthFailure.INVALID_INPUT) {
                 Text(
-                    "Update failed: ${failure.name.lowercase().replace('_', ' ')}",
+                    authErrorMessage(failure),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelMedium,
                 )
@@ -45,3 +49,6 @@ fun ResetPasswordScreen(viewModel: AuthViewModel, modifier: Modifier = Modifier)
         EZButton("Update password", viewModel::resetPassword, enabled = !state.isLoading)
     }
 }
+
+
+

@@ -1,5 +1,7 @@
 package com.ezfinance.app.ui.feature.settings
 
+import androidx.compose.foundation.layout.heightIn
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -95,7 +97,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemeMode.entries.forEach { mode ->
-                        FilterChip(
+                        FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
                             selected = state.theme.mode == mode,
                             onClick = { viewModel.setMode(mode) },
                             label = { Text(mode.name.lowercase().replaceFirstChar { it.uppercase() }) },
@@ -143,3 +145,4 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
         }
     }
 }
+

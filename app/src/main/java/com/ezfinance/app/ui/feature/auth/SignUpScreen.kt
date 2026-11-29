@@ -1,5 +1,9 @@
 package com.ezfinance.app.ui.feature.auth
 
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.verticalScroll
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +29,7 @@ fun SignUpScreen(viewModel: AuthViewModel, modifier: Modifier = Modifier) {
     val inlineError = if (state.failure == AuthFailure.INVALID_INPUT) "Enter a valid email and password" else null
 
     Column(
-        modifier.fillMaxSize().padding(24.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Create account", style = MaterialTheme.typography.headlineMedium)
@@ -36,7 +40,7 @@ fun SignUpScreen(viewModel: AuthViewModel, modifier: Modifier = Modifier) {
         state.failure?.let { failure ->
             if (failure != AuthFailure.INVALID_INPUT) {
                 Text(
-                    "Sign-up failed: ${failure.name.lowercase().replace('_', ' ')}",
+                    authErrorMessage(failure),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelMedium,
                 )
@@ -49,3 +53,6 @@ fun SignUpScreen(viewModel: AuthViewModel, modifier: Modifier = Modifier) {
         }
     }
 }
+
+
+

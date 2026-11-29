@@ -1,5 +1,7 @@
 package com.ezfinance.app.ui.feature.goals
 
+import androidx.compose.foundation.layout.heightIn
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -248,7 +250,7 @@ private fun GoalContributionDrawer(state: GoalsUiState, viewModel: GoalsViewMode
         EZField("Amount", state.contributionAmount, viewModel::onContributionAmount, error = state.formError)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("add" to "Add", "deduct" to "Deduct").forEach { (value, label) ->
-                FilterChip(
+                FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
                     selected = state.contributionMode == value,
                     onClick = { viewModel.onContributionMode(value) },
                     label = { Text(label) },
@@ -423,3 +425,4 @@ fun GoalsScreen(viewModel: GoalsViewModel, modifier: Modifier = Modifier) {
         GoalDrawerSheet(state, state.snapshot!!, viewModel)
     }
 }
+

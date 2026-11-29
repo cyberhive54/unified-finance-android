@@ -51,18 +51,31 @@ import java.net.URL
 @Composable
 private fun RemoteImage(url: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop) {
     var bitmap by remember(url) { mutableStateOf<android.graphics.Bitmap?>(null) }
-    LaunchedEffect(url) {
-        if (!safeViewerUrl(url)) return@LaunchedEffect
-        bitmap = withContext(Dispatchers.IO) {
-            runCatching { URL(url).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()
-        }
+    var loading by remember(url) { mutableStateOf(true) }
+    var attempt by remember(url) { mutableStateOf(0) }
+    LaunchedEffect(url, attempt) {
+        loading = true
+        bitmap = if (safeViewerUrl(url)) {
+            withContext(Dispatchers.IO) {
+                runCatching { URL(url).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()
+            }
+        } else null
+        loading = false
     }
     Box(modifier, contentAlignment = Alignment.Center) {
         val image = bitmap
-        if (image != null) {
-            Image(image.asImageBitmap(), contentDescription = "Bill image", modifier = Modifier.fillMaxSize(), contentScale = scale)
-        } else {
-            Text("Image unavailable", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        when {
+            loading -> Text("Loading bill image…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            image != null -> Image(
+                image.asImageBitmap(),
+                contentDescription = "Bill image",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = scale,
+            )
+            else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Bill image unavailable", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { attempt += 1 }) { Text("Retry") }
+            }
         }
     }
 }

@@ -34,6 +34,8 @@ private fun nets(values: Map<String, Double>): String = if (values.isEmpty()) {
     }
 }
 
+private fun nameOf(state: GroupsUiState, id: String): String = state.memberNames[id] ?: "Member ${id.take(8)}"
+
 @Composable
 private fun GroupCard(group: GroupSummary, selected: Boolean, onClick: () -> Unit) {
     EZCard(
@@ -63,7 +65,7 @@ private fun GroupCard(group: GroupSummary, selected: Boolean, onClick: () -> Uni
 }
 
 @Composable
-private fun SettleUp(suggestions: List<SimplifiedDebt>) {
+private fun SettleUp(suggestions: List<SimplifiedDebt>, memberNames: Map<String, String>) {
     EZCard {
         Text("Settle up", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         if (suggestions.isEmpty()) {
@@ -71,7 +73,8 @@ private fun SettleUp(suggestions: List<SimplifiedDebt>) {
         } else {
             suggestions.forEach { debt ->
                 Text(
-                    "${debt.fromUserId.take(8)} → ${debt.toUserId.take(8)}: " +
+                    "${memberNames[debt.fromUserId] ?: "Member ${debt.fromUserId.take(8)}"} → " +
+                        "${memberNames[debt.toUserId] ?: "Member ${debt.toUserId.take(8)}"}: " +
                         String.format(Locale.US, "%s %,.2f", debt.currency, debt.amount),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -106,13 +109,13 @@ fun GroupsScreen(viewModel: GroupsViewModel, modifier: Modifier = Modifier) {
                     Text("${group.name} · balances", style = MaterialTheme.typography.titleMedium)
                     group.memberNets.forEach { net ->
                         Text(
-                            "${net.memberId.take(8)} · ${net.currency} ${String.format(Locale.US, "%,.2f", net.amount)}",
+                            "${nameOf(state, net.memberId)} · ${net.currency} ${String.format(Locale.US, "%,.2f", net.amount)}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    SettleUp(group.suggestions)
+                    SettleUp(group.suggestions, state.memberNames)
                 }
                 LazyColumn(Modifier.fillMaxSize().weight(1f)) {
                     items(state.groups, key = { it.id }) { group ->

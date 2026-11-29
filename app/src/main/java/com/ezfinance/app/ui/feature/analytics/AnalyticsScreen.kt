@@ -1,5 +1,7 @@
 package com.ezfinance.app.ui.feature.analytics
 
+import androidx.compose.foundation.layout.heightIn
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -142,7 +144,7 @@ fun AnalyticsScreen(viewModel: AnalyticsViewModel, modifier: Modifier = Modifier
             Picker(selectedMonth, monthOptions) { index -> viewModel.selectMonth(index + 1) }
             Picker(state.year.toString(), years.map { it.toString() }) { index -> viewModel.selectYear(years[index]) }
         }
-        FilterChip(
+        FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
             selected = state.showTable,
             onClick = viewModel::toggleTable,
             label = { Text(if (state.showTable) "Show charts" else "Show data table") },
@@ -204,3 +206,4 @@ fun AnalyticsScreen(viewModel: AnalyticsViewModel, modifier: Modifier = Modifier
         }
     }
 }
+

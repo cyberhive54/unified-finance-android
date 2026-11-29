@@ -1,5 +1,7 @@
 package com.ezfinance.app.ui.feature.transactions
 
+import androidx.compose.foundation.layout.heightIn
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,7 +62,7 @@ private fun FilterBar(state: TransactionsUiState, viewModel: TransactionsViewMod
     EZField("Search", state.query, viewModel::onQueryChange)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("all", "in", "out").forEach { value ->
-            FilterChip(
+            FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
                 selected = state.direction == value,
                 onClick = { viewModel.onDirectionFilter(value) },
                 label = {
@@ -93,12 +95,12 @@ private fun AddTransactionForm(state: TransactionsUiState, viewModel: Transactio
         EZField("Description", state.description, viewModel::onDescriptionChange)
         EZField("Amount", state.amount, viewModel::onAmountChange)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
+            FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
                 selected = state.newDirection == "out",
                 onClick = { viewModel.onNewDirectionChange("out") },
                 label = { Text("Expense") },
             )
-            FilterChip(
+            FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
                 selected = state.newDirection == "in",
                 onClick = { viewModel.onNewDirectionChange("in") },
                 label = { Text("Income") },
@@ -160,3 +162,4 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
         }
     }
 }
+

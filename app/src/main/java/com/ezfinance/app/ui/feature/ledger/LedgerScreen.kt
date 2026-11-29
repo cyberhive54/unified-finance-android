@@ -64,12 +64,12 @@ private fun FilterBar(state: LedgerUiState, viewModel: LedgerViewModel) {
     EZField("Search", state.query, viewModel::onQuery)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("all" to "All", "in" to "You Gave", "out" to "You Got").forEach { (value, label) ->
-            FilterChip(selected = state.type == value, onClick = { viewModel.onType(value) }, label = { Text(label) })
+            FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = state.type == value, onClick = { viewModel.onType(value) }, label = { Text(label) })
         }
     }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DatePreset.entries.forEach { preset ->
-            FilterChip(
+            FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
                 selected = state.preset == preset,
                 onClick = { viewModel.onPreset(preset) },
                 label = {
@@ -92,7 +92,7 @@ private fun FilterBar(state: LedgerUiState, viewModel: LedgerViewModel) {
     }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("recent" to "Recent", "highest" to "Highest", "least" to "Least").forEach { (value, label) ->
-            FilterChip(selected = state.sort == value, onClick = { viewModel.onSort(value) }, label = { Text(label) })
+            FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = state.sort == value, onClick = { viewModel.onSort(value) }, label = { Text(label) })
         }
     }
     if (state.selected.isNotEmpty()) {
@@ -138,8 +138,8 @@ private fun EntryDrawer(state: LedgerUiState, viewModel: LedgerViewModel) {
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = state.direction == "in", onClick = { viewModel.onDirection("in") }, label = { Text("You Gave") })
-            FilterChip(selected = state.direction == "out", onClick = { viewModel.onDirection("out") }, label = { Text("You Got") })
+            FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = state.direction == "in", onClick = { viewModel.onDirection("in") }, label = { Text("You Gave") })
+            FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = state.direction == "out", onClick = { viewModel.onDirection("out") }, label = { Text("You Got") })
         }
         EZField("Amount", state.amount, viewModel::onAmount)
         EZField("Contact ID (optional)", state.contactId, viewModel::onFormContact)
@@ -251,3 +251,4 @@ fun LedgerScreen(viewModel: LedgerViewModel, modifier: Modifier = Modifier) {
 
     if (state.drawer != LedgerDrawer.None) LedgerDrawerSheet(state, viewModel)
 }
+

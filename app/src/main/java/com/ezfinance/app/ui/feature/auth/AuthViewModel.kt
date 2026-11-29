@@ -14,6 +14,17 @@ import kotlinx.coroutines.launch
 
 enum class AuthScreen { SIGN_IN, SIGN_UP, FORGOT, RESET }
 
+/** Stable, user-facing copy; never surface SDK exception text. */
+fun authErrorMessage(failure: AuthFailure): String = when (failure) {
+    AuthFailure.NOT_CONFIGURED -> "Sign-in is not configured on this device. Contact support."
+    AuthFailure.INVALID_INPUT -> "Check the fields and try again."
+    AuthFailure.INVALID_CREDENTIALS -> "Email or password is incorrect."
+    AuthFailure.EMAIL_IN_USE -> "An account with this email already exists."
+    AuthFailure.WEAK_PASSWORD -> "Choose a longer password (at least 8 characters)."
+    AuthFailure.NETWORK -> "Can't reach the server. Check your connection and try again."
+    AuthFailure.UNKNOWN -> "Something went wrong. Try again."
+}
+
 data class AuthUiState(
     val screen: AuthScreen = AuthScreen.SIGN_IN,
     val email: String = "",
