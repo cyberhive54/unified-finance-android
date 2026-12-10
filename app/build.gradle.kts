@@ -13,6 +13,19 @@ plugins {
 val localProperties = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
+
+// Fixed signing keystore so local builds and GitHub Actions builds share one signature:
+// updates install over each other without uninstalling. Resolution order per value:
+// environment (CI secrets) > local.properties (signing.*) > stock debug defaults.
+val signingStoreFile = System.getenv("DEBUG_KEYSTORE_FILE")
+    ?: localProperties.getProperty("signing.storeFile")
+    ?: "${System.getProperty("user.home")}/.android/debug.keystore"
+val signingStorePassword = System.getenv("DEBUG_KEYSTORE_PASSWORD")
+    ?: localProperties.getProperty("signing.storePassword", "android")
+val signingKeyAlias = System.getenv("DEBUG_KEY_ALIAS")
+    ?: localProperties.getProperty("signing.keyAlias", "androiddebugkey")
+val signingKeyPassword = System.getenv("DEBUG_KEY_PASSWORD")
+    ?: localProperties.getProperty("signing.keyPassword", signingStorePassword)
 fun buildConfigString(value: String) = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
 android {
@@ -53,9 +66,22 @@ android {
         )
     }
 
+    signingConfigs {
+        create("fixed") {
+            storeFile = rootProject.file(signingStoreFile)
+            storePassword = signingStorePassword
+            keyAlias = signingKeyAlias
+            keyPassword = signingKeyPassword
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("fixed")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("fixed")
         }
     }
 

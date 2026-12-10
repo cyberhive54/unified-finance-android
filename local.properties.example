@@ -6,3 +6,10 @@ supabase.anonKey=<publishable-or-anon-key>
 attachments.signerUrl=https://<your-web-app>.vercel.app
 # Comma-separated exact hosts allowed to receive the signed-in session token.
 attachments.signerHosts=<your-web-app>.vercel.app
+# Fixed signing keystore (same key locally and in CI so updates install over each other).
+# Generate with keytool into signing/ezfinance-debug.keystore, keep the file gitignored,
+# and set DEBUG_KEYSTORE_BASE64 + DEBUG_KEYSTORE_PASSWORD as GitHub Actions secrets.
+signing.storeFile=signing/ezfinance-debug.keystore
+signing.storePassword=<keystore-password>
+signing.keyAlias=ezfinance-debug
+signing.keyPassword=<key-password>

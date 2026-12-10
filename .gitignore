@@ -2,6 +2,10 @@
 local.properties
 *.local
 
+# Fixed signing keystore (shared local/CI signature; CI gets it via Actions secret)
+signing/*.keystore
+*.keystore
+
 # Gradle / build output
 .gradle/
 build/
