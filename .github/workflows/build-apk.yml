@@ -54,6 +54,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Make gradlew executable (Windows-origin repo)
+        run: chmod +x gradlew
+
       - name: Unit tests + lint gate
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug
 
