@@ -38,8 +38,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
-
+      # Runner image ships Android SDK + cmdline-tools; android-actions/setup-android
+      # fails on current sdkmanager (tries to install the removed 'tools' package),
+      # so install the two packages we need directly with sdkmanager.
       - name: Install SDK platform 37
         run: |
           yes | sdkmanager --licenses > /dev/null || true
