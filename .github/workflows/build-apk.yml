@@ -43,9 +43,12 @@ jobs:
       # so install the two packages we need directly with sdkmanager.
       - name: Install SDK platform 37
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-37" "build-tools;37.0.0"
-          sdkmanager "platforms;android-37.1" || echo "android-37.1 platform package not found, continuing with android-37"
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0"
+          "$SDKMANAGER" "platforms;android-37.1" || echo "android-37.1 platform package not found, continuing with android-37"
 
       - uses: gradle/actions/setup-gradle@v4
 
