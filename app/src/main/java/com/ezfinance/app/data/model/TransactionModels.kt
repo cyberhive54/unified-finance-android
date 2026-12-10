@@ -61,6 +61,24 @@ data class TransactionInsert(
 )
 
 @Serializable
+data class TransactionUpdate(
+    @Serializable(with = MoneySerializer::class) val amount: Double,
+    val direction: String,
+    @SerialName("account_id") val accountId: String,
+    @SerialName("category_id") val categoryId: String? = null,
+    val currency: String,
+    @SerialName("fx_rate_to_usd") @Serializable(with = MoneySerializer::class) val fxRateToUsd: Double,
+    val date: String,
+    val description: String,
+    val notes: String? = null,
+)
+
+@Serializable
+data class DeletedAtUpdate(
+    @SerialName("deleted_at") val deletedAt: String?,
+)
+
+@Serializable
 data class CategoryRow(
     val id: String,
     val name: String,

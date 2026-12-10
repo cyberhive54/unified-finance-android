@@ -88,7 +88,11 @@ private fun SettleUp(suggestions: List<SimplifiedDebt>, memberNames: Map<String,
 }
 
 @Composable
-fun GroupsScreen(viewModel: GroupsViewModel, modifier: Modifier = Modifier) {
+fun GroupsScreen(
+    viewModel: GroupsViewModel,
+    modifier: Modifier = Modifier,
+    onOpenGroup: (String) -> Unit = {},
+) {
     val state by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.load() }
     val listState = rememberLazyListState()
@@ -120,7 +124,10 @@ fun GroupsScreen(viewModel: GroupsViewModel, modifier: Modifier = Modifier) {
                 }
                 LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
                     items(state.groups, key = { it.id }) { group ->
-                        GroupCard(group, group.id == state.selectedId) { viewModel.select(group.id) }
+                        GroupCard(group, group.id == state.selectedId) {
+                            viewModel.select(group.id)
+                            onOpenGroup(group.id)
+                        }
                     }
                 }
             }

@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.ezfinance.app.ui.theme.LocalAppColors
+import com.ezfinance.app.ui.theme.LocalGlassPrefs
 import com.ezfinance.app.ui.theme.LocalIsDarkTheme
 import com.ezfinance.app.ui.theme.LocalReduceTransparency
 import com.kyant.backdrop.Backdrop
@@ -40,6 +41,7 @@ fun GlassSurface(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = LocalAppColors.current
+    val glassPrefs = LocalGlassPrefs.current
     if (LocalReduceTransparency.current) {
         // Off path keeps shape and hit target; only the paint changes.
         Box(modifier.background(colors.glass.copy(alpha = 1f), shape), content = content)
@@ -49,11 +51,14 @@ fun GlassSurface(
                 backdrop = backdrop,
                 shape = { shape },
                 // Wider rim: the default directional highlight nearly vanishes on 48dp circles.
-                highlight = { Highlight(width = 1.dp) },
+                // Surface rim is half the puck rim pref (puck default 2dp = surface default 1dp).
+                highlight = { Highlight(width = (glassPrefs.rimDp * 0.5f).dp) },
                 effects = {
                     vibrancy()
-                    blur(8f.dp.toPx())
-                    lens(16f.dp.toPx(), 32f.dp.toPx())
+                    blur((8f * glassPrefs.blurPct / 100f).dp.toPx())
+                    if (glassPrefs.refraction) {
+                        lens(16f.dp.toPx(), 32f.dp.toPx())
+                    }
                 },
             ),
             content = content,
@@ -80,12 +85,14 @@ fun GlassPuck(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = LocalAppColors.current
+    val glassPrefs = LocalGlassPrefs.current
+    val tintScale = glassPrefs.tintPct / 100f
     // Inset tint: dark themes darken the puck below the bar (reference anatomy); light
     // themes keep a milky glass tint so the puck stays a touch deeper than the frosted bar.
     val puckTint = if (LocalIsDarkTheme.current) {
-        androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f)
+        androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f * tintScale)
     } else {
-        colors.glass.copy(alpha = 0.75f)
+        colors.glass.copy(alpha = 0.75f * tintScale)
     }
     if (LocalReduceTransparency.current) {
         Box(modifier.background(colors.glass.copy(alpha = 1f), Capsule()), content = content)
@@ -95,9 +102,11 @@ fun GlassPuck(
                 backdrop = backdrop,
                 shape = { Capsule() },
                 effects = {
-                    lens(12f.dp.toPx(), 24f.dp.toPx(), chromaticAberration = true)
+                    if (glassPrefs.refraction) {
+                        lens(12f.dp.toPx(), 24f.dp.toPx(), chromaticAberration = true)
+                    }
                 },
-                highlight = { Highlight(width = 2.dp) },
+                highlight = { Highlight(width = glassPrefs.rimDp.dp) },
                 shadow = { Shadow(radius = 8.dp) },
                 innerShadow = { InnerShadow(radius = 8.dp) },
                 onDrawSurface = { drawRect(puckTint) },

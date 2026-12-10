@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -23,6 +25,11 @@ data class ThemePreferences(
     val reduceTransparency: Boolean = false,
     /** Munim kill switch (Phase 1 skeleton; BYOK engine is Phase 5). Off by default. */
     val munimEnabled: Boolean = false,
+    /** Glass paint prefs (defaults = the shipped recipe, so nothing changes until touched). */
+    val glassRefraction: Boolean = true,
+    val glassBlurPct: Int = 100,
+    val glassRimDp: Float = 2f,
+    val glassTintPct: Int = 100,
 )
 
 /** Pure resolution helpers: no Android types, so they are JVM-unit-testable. */
@@ -54,6 +61,10 @@ private object Keys {
     val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
     val REDUCE_TRANSPARENCY = booleanPreferencesKey("reduce_transparency")
     val MUNIM_ENABLED = booleanPreferencesKey("munim_enabled")
+    val GLASS_REFRACTION = booleanPreferencesKey("glass_refraction")
+    val GLASS_BLUR_PCT = intPreferencesKey("glass_blur_pct")
+    val GLASS_RIM_DP = floatPreferencesKey("glass_rim_dp")
+    val GLASS_TINT_PCT = intPreferencesKey("glass_tint_pct")
 }
 
 /** Single owner of persisted theme state; no second state container. */
@@ -67,6 +78,10 @@ class ThemeStore(private val context: Context) {
             reduceMotion = prefs[Keys.REDUCE_MOTION] ?: false,
             reduceTransparency = prefs[Keys.REDUCE_TRANSPARENCY] ?: false,
             munimEnabled = prefs[Keys.MUNIM_ENABLED] ?: false,
+            glassRefraction = prefs[Keys.GLASS_REFRACTION] ?: true,
+            glassBlurPct = (prefs[Keys.GLASS_BLUR_PCT] ?: 100).coerceIn(0, 100),
+            glassRimDp = (prefs[Keys.GLASS_RIM_DP] ?: 2f).coerceIn(0.5f, 3f),
+            glassTintPct = (prefs[Keys.GLASS_TINT_PCT] ?: 100).coerceIn(0, 100),
         )
     }
 
@@ -85,6 +100,14 @@ class ThemeStore(private val context: Context) {
     suspend fun setMunimEnabled(enabled: Boolean) = edit {
         it[Keys.MUNIM_ENABLED] = enabled
     }
+
+    suspend fun setGlassRefraction(enabled: Boolean) = edit { it[Keys.GLASS_REFRACTION] = enabled }
+
+    suspend fun setGlassBlurPct(pct: Int) = edit { it[Keys.GLASS_BLUR_PCT] = pct.coerceIn(0, 100) }
+
+    suspend fun setGlassRimDp(dp: Float) = edit { it[Keys.GLASS_RIM_DP] = dp.coerceIn(0.5f, 3f) }
+
+    suspend fun setGlassTintPct(pct: Int) = edit { it[Keys.GLASS_TINT_PCT] = pct.coerceIn(0, 100) }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         context.themeDataStore.edit(block)

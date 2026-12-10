@@ -315,6 +315,21 @@ class LedgerRepository(
     }
 
     /** No native confirmation: the caller passes an explicit reason; one audit row is written. */
+    /** Undo counterpart of [softDelete] (Munim): clears deleted_at for the given entries. */
+    suspend fun restore(ids: List<String>): Result<Unit> = runCatching {
+        if (ids.isEmpty()) return@runCatching
+        val userId = userIdProvider()
+        SupabaseProvider.client.postgrest["ledger_entries"].update(
+            com.ezfinance.app.data.model.DeletedAtUpdate(null),
+        ) {
+            filter {
+                eq("user_id", userId)
+                isIn("id", ids.map { it as Any })
+            }
+        }
+        Unit
+    }
+
     suspend fun softDelete(ids: List<String>, reason: String): Result<Unit> = runCatching {
         if (ids.isEmpty()) return@runCatching
         val userId = userIdProvider()

@@ -46,6 +46,10 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setReduceMotion(enabled: Boolean) = viewModelScope.launch { repository.setReduceMotion(enabled) }
     fun setReduceTransparency(enabled: Boolean) = viewModelScope.launch { repository.setReduceTransparency(enabled) }
     fun setMunimEnabled(enabled: Boolean) = viewModelScope.launch { repository.setMunimEnabled(enabled) }
+    fun setGlassRefraction(enabled: Boolean) = viewModelScope.launch { repository.setGlassRefraction(enabled) }
+    fun setGlassBlurPct(pct: Int) = viewModelScope.launch { repository.setGlassBlurPct(pct) }
+    fun setGlassRimDp(dp: Float) = viewModelScope.launch { repository.setGlassRimDp(dp) }
+    fun setGlassTintPct(pct: Int) = viewModelScope.launch { repository.setGlassTintPct(pct) }
     fun setNotification(category: String, enabled: Boolean) = viewModelScope.launch {
         repository.setNotification(category, enabled)
     }

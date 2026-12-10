@@ -1,8 +1,13 @@
 # Implementation plan: EZfinance Android — slice 2
 
-Status: **planning complete, awaiting final approval**. All 14 formerly open decisions were resolved
-by the user on 2026-11-28 and are recorded below; do not implement any task until the human gives
-final approval to this updated document.
+Status: **implemented and gated 2026-11-29** — all 18 tasks landed. `:app:testDebugUnitTest`
+152 tests / 0 failures, `:app:lintDebug` 0 errors. The only item still open is the **human APK
+smoke** (the user builds and installs; agents never run `assemble*`). The 14 decisions below were
+resolved by the user on 2026-11-28 and remain authoritative.
+
+Superseded in part: Task 0a's "sixth bottom-bar Menu item opening a modal sheet" was replaced by
+the hybrid module dock in `android/DESIGN_DOCK.md` (implemented 2026-11-29). Read that document
+for the current navigation shape; everything else in this plan still describes what shipped.
 
 Spec/decisions: `android/SPEC.md`, `android/PLAN.md` (slice 1), `project planning/unified-finance-plan.md`
 §12b–§12g, `project planning/PRODUCT.md`, `project planning/INFORMATION_ARCHITECTURE.md`,

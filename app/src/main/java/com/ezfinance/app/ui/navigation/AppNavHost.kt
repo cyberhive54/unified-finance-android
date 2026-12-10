@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -77,6 +80,8 @@ import com.ezfinance.app.BuildConfig
 import com.ezfinance.app.R
 import com.ezfinance.app.data.SessionRepository
 import com.ezfinance.app.data.repository.AccountsRepository
+import com.ezfinance.app.data.repository.ActivityRepository
+import com.ezfinance.app.data.repository.CaptureRepository
 import com.ezfinance.app.data.repository.AnalyticsRepository
 import com.ezfinance.app.data.repository.BillsRepository
 import com.ezfinance.app.data.repository.BudgetRepository
@@ -111,6 +116,8 @@ import com.ezfinance.app.ui.feature.export.ExportViewModel
 import com.ezfinance.app.ui.feature.goals.GoalsScreen
 import com.ezfinance.app.ui.feature.goals.GoalsViewModel
 import com.ezfinance.app.ui.feature.groups.GroupsScreen
+import com.ezfinance.app.ui.feature.groups.GroupDetailScreen
+import com.ezfinance.app.ui.feature.groups.GroupDetailViewModel
 import com.ezfinance.app.ui.feature.groups.GroupsViewModel
 import com.ezfinance.app.ui.feature.history.HistoryScreen
 import com.ezfinance.app.ui.feature.import.ImportScreen
@@ -200,6 +207,7 @@ private fun FixedDock(
     selectedHub: String?,
     onHubTap: (String) -> Unit,
     modifier: Modifier = Modifier,
+    inboxBadge: Int = 0,
 ) {
     val reduceMotion = LocalReduceMotion.current
     val capsuleColor = MaterialTheme.colorScheme.onSurface
@@ -241,12 +249,33 @@ private fun FixedDock(
                             .semantics { this.selected = selected },
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                hubIcon(hub),
-                                contentDescription = DockGraph.label(hub),
-                                tint = tint,
-                                modifier = Modifier.size(22.dp),
-                            )
+                            Box {
+                                Icon(
+                                    hubIcon(hub),
+                                    contentDescription = DockGraph.label(hub),
+                                    tint = tint,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                if (hub == Hubs.INBOX && inboxBadge > 0) {
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = 6.dp, y = (-4).dp)
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.error),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            if (inboxBadge > 9) "9+" else inboxBadge.toString(),
+                                            fontSize = 10.sp,
+                                            lineHeight = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onError,
+                                        )
+                                    }
+                                }
+                            }
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 DockGraph.label(hub),
@@ -267,7 +296,7 @@ private fun FixedDock(
 }
 
 /** One NavHost, one back stack, fixed dock + collapsing header + selector bar. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AppNavHost(
     modifier: Modifier = Modifier,
@@ -312,7 +341,8 @@ fun AppNavHost(
 
     fun onHubTap(hub: String) = navigateTo(DockGraph.root(hub))
 
-    val selectedHub = DockGraph.hubFor(current)
+    val hubCurrent = hubRouteFor(current)
+    val selectedHub = DockGraph.hubFor(hubCurrent)
     val selectorPages = selectedHub?.let { DockGraph.pages[it].orEmpty() }.orEmpty()
     val showSelector = selectorPages.size > 1
     val selectorHeight = if (showSelector) 60.dp else 0.dp
@@ -326,13 +356,25 @@ fun AppNavHost(
         animationSpec = motionSpec(reduceMotion),
         label = "content-top-padding",
     )
+    // Keyboard up: dock + FAB + Munim hide behind it; selector stays (Phase 2).
+    val imeVisible = WindowInsets.isImeVisible
     val dockSlideY by animateDpAsState(
-        targetValue = if (scroll.hidden) 96.dp else 0.dp,
+        targetValue = if (scroll.hidden || imeVisible) 96.dp else 0.dp,
         animationSpec = motionSpec(reduceMotion),
         label = "dock-slide-y",
     )
+    val chromeAlpha by animateFloatAsState(
+        targetValue = if (imeVisible) 0f else 1f,
+        animationSpec = motionSpec(reduceMotion),
+        label = "chrome-ime-alpha",
+    )
     var showMunim by remember { mutableStateOf(false) }
-    val unreadCount = 0
+    var unreadCount by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var detectedCount by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(current) {
+        unreadCount = ActivityRepository().unreadCount()
+        detectedCount = CaptureRepository().detectedCount()
+    }
 
     Box(modifier.fillMaxSize()) {
         // Recorded ground: sibling of every glass surface (dock, puck, header
@@ -368,7 +410,19 @@ fun AppNavHost(
                         AccountsScreen(viewModel { AccountsViewModel(AccountsRepository()) })
                     }
                     composable(Routes.GROUPS) {
-                        GroupsScreen(viewModel { GroupsViewModel(GroupsRepository(), ContactsRepository()) })
+                        GroupsScreen(
+                            viewModel = viewModel { GroupsViewModel(GroupsRepository(), ContactsRepository()) },
+                            onOpenGroup = { groupId -> navController.navigate(groupDetailRoute(groupId)) },
+                        )
+                    }
+                    composable(Routes.GROUP_DETAIL) { entry ->
+                        val groupId = entry.arguments?.getString("groupId").orEmpty()
+                        GroupDetailScreen(
+                            groupId = groupId,
+                            viewModel = viewModel {
+                                GroupDetailViewModel(GroupsRepository(), ActivityRepository(), ContactsRepository())
+                            },
+                        )
                     }
                     composable(Routes.SPLITEE_ACTIVITY) { SpliteeActivityScreen() }
                     composable(Routes.INBOX) { InboxScreen() }
@@ -477,7 +531,7 @@ fun AppNavHost(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            Routes.label(current),
+                            if (current.startsWith("group_detail/")) "Group" else Routes.label(hubCurrent),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -519,7 +573,7 @@ fun AppNavHost(
             if (showSelector) {
                 EZPillRow(
                     options = selectorPages.map { it.route },
-                    selected = current,
+                    selected = hubCurrent,
                     onSelect = ::navigateTo,
                     label = { route -> DockGraph.pageLabel(route) ?: Routes.label(route) },
                     modifier = Modifier.padding(vertical = 6.dp),
@@ -547,6 +601,7 @@ fun AppNavHost(
                     selectedHub = selectedHub,
                     onHubTap = ::onHubTap,
                     modifier = Modifier.width(dockWidth),
+                    inboxBadge = detectedCount,
                 )
             }
             // Munim pill: always visible at dock height, bottom-right.
@@ -555,7 +610,8 @@ fun AppNavHost(
                 shape = CircleShape,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .size(68.dp),
+                    .size(68.dp)
+                    .alpha(chromeAlpha),
             ) {
                 Pressable(onClick = { showMunim = true }, modifier = Modifier.fillMaxSize()) {
                     Box(
@@ -599,7 +655,7 @@ fun AppNavHost(
                     label = "fab-y",
                 )
                 val fabAlpha by animateFloatAsState(
-                    targetValue = 1f,
+                    targetValue = if (imeVisible) 0f else 1f,
                     animationSpec = motionSpec(reduceMotion),
                     label = "fab-alpha",
                 )
@@ -666,19 +722,13 @@ fun AppNavHost(
                 onDismissRequest = { showMunim = false },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             ) {
-                Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text(
-                        "Munim",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Munim is not switched on yet. Add your own AI provider key in Settings to enable it; the assistant itself arrives in a later phase.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                com.ezfinance.app.ui.feature.munim.MunimSheet(
+                    onDismiss = { showMunim = false },
+                    onOpenSettings = {
+                        showMunim = false
+                        navigateTo(Routes.SETTINGS)
+                    },
+                )
             }
         }
     }

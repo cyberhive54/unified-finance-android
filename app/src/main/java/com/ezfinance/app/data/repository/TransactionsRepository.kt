@@ -5,8 +5,10 @@ import com.ezfinance.app.data.model.AccountRow
 import com.ezfinance.app.data.model.AttachmentRefRow
 import com.ezfinance.app.data.model.CategoryRow
 import com.ezfinance.app.data.model.ExchangeRateRow
+import com.ezfinance.app.data.model.DeletedAtUpdate
 import com.ezfinance.app.data.model.TransactionInsert
 import com.ezfinance.app.data.model.TransactionRow
+import com.ezfinance.app.data.model.TransactionUpdate
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
@@ -196,5 +198,60 @@ class TransactionsRepository(
             ),
         )
         buildTransactionItems(listOf(row), emptyList()).first()
+    }
+
+    /** Soft delete (deleted_at) — the only delete path; used by Munim gated tools + undo. */
+    suspend fun softDelete(id: String): Result<Unit> = runCatching {
+        val userId = userIdProvider()
+        SupabaseProvider.client.postgrest["ledger_entries"].update(
+            DeletedAtUpdate(java.time.Instant.now().toString()),
+        ) {
+            filter {
+                eq("user_id", userId)
+                eq("id", id)
+            }
+        }
+        Unit
+    }
+
+    suspend fun restore(id: String): Result<Unit> = runCatching {
+        val userId = userIdProvider()
+        SupabaseProvider.client.postgrest["ledger_entries"].update(DeletedAtUpdate(null)) {
+            filter {
+                eq("user_id", userId)
+                eq("id", id)
+            }
+        }
+        Unit
+    }
+
+    /** Full-row edit through the same validators/FX rules as [create]. */
+    suspend fun update(id: String, input: TransactionInput): Result<Unit> = runCatching {
+        validateTransactionInput(input.description, input.amount, input.accountId, input.date)
+            ?.let { error(it) }
+        val userId = userIdProvider()
+        val account = source.listAccounts(userId).firstOrNull { it.id == input.accountId }
+            ?: error("Choose an account you own")
+        val rate = pickRate(source.listRates(userId, account.currency, input.date), account.currency)
+            ?: error("No exchange rate is available for ${account.currency} on ${input.date}")
+        SupabaseProvider.client.postgrest["ledger_entries"].update(
+            TransactionUpdate(
+                amount = input.amount,
+                direction = input.direction,
+                accountId = input.accountId,
+                categoryId = input.categoryId,
+                currency = account.currency,
+                fxRateToUsd = rate,
+                date = input.date,
+                description = input.description.trim(),
+                notes = input.notes?.takeIf { it.isNotBlank() },
+            ),
+        ) {
+            filter {
+                eq("user_id", userId)
+                eq("id", id)
+            }
+        }
+        Unit
     }
 }

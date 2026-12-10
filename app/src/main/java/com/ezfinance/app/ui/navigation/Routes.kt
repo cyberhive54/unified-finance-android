@@ -21,6 +21,7 @@ object Routes {
     const val CONTACTS = "contacts"
     const val BILLS = "bills"
 
+    const val GROUP_DETAIL = "group_detail/{groupId}"
     const val INBOX = "inbox"
     const val NOTIFICATIONS = "notifications"
     const val HISTORY = "history"
@@ -69,6 +70,12 @@ object Routes {
 fun tabIndex(route: String): Int = Routes.all.indexOf(route).takeIf { it >= 0 } ?: 0
 
 fun routeAt(index: Int): String = Routes.all.getOrElse(index) { Routes.OVERVIEW }
+
+fun groupDetailRoute(groupId: String): String = "group_detail/$groupId"
+
+/** Resolve a nav pattern with arguments to its hub page route (detail -> Groups). */
+fun hubRouteFor(current: String): String =
+    if (current.startsWith("group_detail/")) Routes.GROUPS else current
 
 /** One-path navigation: destinations inside the graph navigate, others stay put. */
 fun singlePathNavigate(current: String, target: String): String =

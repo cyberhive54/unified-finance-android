@@ -100,4 +100,7 @@ data class ActivityRow(
     val kind: String,
     val summary: String,
     @SerialName("created_at") val createdAt: String,
+    @SerialName("group_id") val groupId: String? = null,
+    @SerialName("entity_type") val entityType: String? = null,
+    @SerialName("entity_id") val entityId: String? = null,
 )

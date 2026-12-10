@@ -37,6 +37,24 @@ data class AppColors(
 )
 
 val LocalAppColors = staticCompositionLocalOf { appColors(PaletteTokens.forestLight) }
+
+/** Glass paint preferences (Settings → Glass). Paint only — never geometry (flat-twin rule). */
+@Immutable
+data class GlassPrefs(
+    val refraction: Boolean = true,
+    val blurPct: Int = 100,
+    val rimDp: Float = 2f,
+    val tintPct: Int = 100,
+)
+
+fun ThemePreferences.toGlassPrefs(): GlassPrefs = GlassPrefs(
+    refraction = glassRefraction,
+    blurPct = glassBlurPct,
+    rimDp = glassRimDp,
+    tintPct = glassTintPct,
+)
+
+val LocalGlassPrefs = staticCompositionLocalOf { GlassPrefs() }
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
 val LocalReduceMotion = staticCompositionLocalOf { false }
 val LocalReduceTransparency = staticCompositionLocalOf { false }
@@ -143,6 +161,7 @@ fun EZFinanceTheme(
         LocalIsDarkTheme provides dark,
         LocalReduceMotion provides preferences.reduceMotion,
         LocalReduceTransparency provides preferences.reduceTransparency,
+        LocalGlassPrefs provides preferences.toGlassPrefs(),
     ) {
         MaterialTheme(
             colorScheme = scheme(tokens, dark),

@@ -87,6 +87,10 @@ class SettingsRepository(
     suspend fun setReduceMotion(enabled: Boolean) = themeStore.setReduceMotion(enabled)
     suspend fun setReduceTransparency(enabled: Boolean) = themeStore.setReduceTransparency(enabled)
     suspend fun setMunimEnabled(enabled: Boolean) = themeStore.setMunimEnabled(enabled)
+    suspend fun setGlassRefraction(enabled: Boolean) = themeStore.setGlassRefraction(enabled)
+    suspend fun setGlassBlurPct(pct: Int) = themeStore.setGlassBlurPct(pct)
+    suspend fun setGlassRimDp(dp: Float) = themeStore.setGlassRimDp(dp)
+    suspend fun setGlassTintPct(pct: Int) = themeStore.setGlassTintPct(pct)
 
     suspend fun setNotification(category: String, enabled: Boolean) {
         val key = when (category) {
@@ -113,5 +117,9 @@ class SettingsRepository(
         }
     }
 
-    suspend fun signOut(): AuthOutcome<Unit> = sessions.signOut()
+    suspend fun signOut(): AuthOutcome<Unit> {
+        // BYOK key never outlives the session (threat model §5.5).
+        runCatching { com.ezfinance.app.data.munim.MunimStore(context).clearKey() }
+        return sessions.signOut()
+    }
 }

@@ -1,0 +1,76 @@
+package com.ezfinance.app.data.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.put
+
+/** One staged AutoCapture row (supabase/migrations/0011_capture_items.sql). */
+@Serializable
+data class CapturedItemRow(
+    val id: String = "",
+    @SerialName("user_id") val userId: String = "",
+    @SerialName("dedup_hash") val dedupHash: String,
+    val source: String,
+    val sender: String = "",
+    @SerialName("captured_at") val capturedAt: String,
+    @SerialName("raw_body") val rawBody: String? = null,
+    val parsed: JsonObject = JsonObject(emptyMap()),
+    val confidence: String = "low",
+    val status: String = "detected",
+    @SerialName("linked_transaction_id") val linkedTransactionId: String? = null,
+    @SerialName("possible_duplicate") val possibleDuplicate: Boolean = false,
+    @SerialName("created_at") val createdAt: String = "",
+)
+
+@Serializable
+data class CaptureRuleRow(
+    val id: String = "",
+    @SerialName("user_id") val userId: String,
+    @SerialName("merchant_keyword") val merchantKeyword: String,
+    val category: String? = null,
+    @SerialName("account_id") val accountId: String? = null,
+    @SerialName("created_at") val createdAt: String = "",
+)
+
+@Serializable
+data class CapturedStatusUpdate(
+    val status: String,
+    @SerialName("linked_transaction_id") val linkedTransactionId: String? = null,
+    @SerialName("raw_body") val rawBody: String? = null,
+)
+
+/** Parsed fields carried inside the `parsed` jsonb column. */
+data class CapturedFields(
+    val amount: Double = 0.0,
+    val direction: String = "",
+    val merchant: String? = null,
+    val accountLast4: String? = null,
+    val currency: String = "INR",
+    val ref: String? = null,
+    val categoryHint: String? = null,
+)
+
+fun CapturedFields.toJson(): JsonObject = buildJsonObject {
+    put("amount", amount)
+    put("direction", direction)
+    merchant?.let { put("merchant", it) }
+    accountLast4?.let { put("accountLast4", it) }
+    put("currency", currency)
+    ref?.let { put("ref", it) }
+    categoryHint?.let { put("categoryHint", it) }
+}
+
+fun fieldsFromJson(json: JsonObject): CapturedFields = CapturedFields(
+    amount = (json["amount"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
+    direction = (json["direction"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+    merchant = (json["merchant"] as? JsonPrimitive)?.contentOrNull,
+    accountLast4 = (json["accountLast4"] as? JsonPrimitive)?.contentOrNull,
+    currency = (json["currency"] as? JsonPrimitive)?.contentOrNull ?: "INR",
+    ref = (json["ref"] as? JsonPrimitive)?.contentOrNull,
+    categoryHint = (json["categoryHint"] as? JsonPrimitive)?.contentOrNull,
+)

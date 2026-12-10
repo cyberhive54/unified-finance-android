@@ -24,6 +24,9 @@ data class GroupSummary(
     val memberNets: List<MemberNet>,
     val suggestions: List<SimplifiedDebt>,
     val inviteCode: String?,
+    /** Raw rows for the group-detail tabs; appended with defaults so positional constructors keep working. */
+    val expenses: List<SplitExpenseRow> = emptyList(),
+    val settlements: List<SettlementRow> = emptyList(),
 )
 
 interface GroupsDataSource {
@@ -102,6 +105,9 @@ fun buildGroupSummaries(
         memberNets = nets.filter { kotlin.math.abs(it.amount) >= 0.01 },
         suggestions = suggestions,
         inviteCode = group.inviteCode,
+        expenses = expenses.filter { it.groupId == group.id && it.deletedAt == null }
+            .sortedByDescending { it.date },
+        settlements = settlements.filter { it.groupId == group.id }.sortedByDescending { it.date },
     )
 }
 

@@ -2,6 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- AutoCapture (Inbox): SMS sources are user-granted at runtime and can be
+         switched off independently in Settings. Sideload/personal distribution;
+         READ_SMS is a restricted Play permission. -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
 
     <application
         android:allowBackup="false"
@@ -28,6 +36,24 @@
                     android:pathPrefix="/reset" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".data.capture.SmsReceiver"
+            android:exported="true">
+            <intent-filter android:priority="999">
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".data.capture.CaptureNotificationListenerService"
+            android:exported="true"
+            android:label="EZfinance auto-capture"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>
