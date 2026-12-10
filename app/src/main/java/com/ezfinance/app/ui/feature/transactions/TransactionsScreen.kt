@@ -1,7 +1,5 @@
 package com.ezfinance.app.ui.feature.transactions
 
-import androidx.compose.foundation.layout.heightIn
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -29,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.ezfinance.app.data.repository.TransactionItem
 import com.ezfinance.app.ui.common.EZButton
 import com.ezfinance.app.ui.common.EZCard
+import com.ezfinance.app.ui.common.EZSegmentedSelector
 import com.ezfinance.app.ui.common.EZErrorState
 import com.ezfinance.app.ui.common.EZField
 import com.ezfinance.app.ui.common.EZSkeleton
@@ -60,23 +58,18 @@ private fun TransactionRow(item: TransactionItem) {
 @Composable
 private fun FilterBar(state: TransactionsUiState, viewModel: TransactionsViewModel) {
     EZField("Search", state.query, viewModel::onQueryChange)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("all", "in", "out").forEach { value ->
-            FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
-                selected = state.direction == value,
-                onClick = { viewModel.onDirectionFilter(value) },
-                label = {
-                    Text(
-                        when (value) {
-                            "all" -> "All"
-                            "in" -> "Income"
-                            else -> "Expense"
-                        },
-                    )
-                },
-            )
-        }
-    }
+    EZSegmentedSelector(
+        options = listOf("all", "in", "out"),
+        selected = state.direction,
+        onSelect = viewModel::onDirectionFilter,
+        label = { value ->
+            when (value) {
+                "all" -> "All"
+                "in" -> "Income"
+                else -> "Expense"
+            }
+        },
+    )
     TextButton(onClick = viewModel::toggleFilters) {
         Text(if (state.showFilters) "Hide filters" else "More filters")
     }
@@ -94,18 +87,12 @@ private fun AddTransactionForm(state: TransactionsUiState, viewModel: Transactio
         Text("New transaction", style = MaterialTheme.typography.titleMedium)
         EZField("Description", state.description, viewModel::onDescriptionChange)
         EZField("Amount", state.amount, viewModel::onAmountChange)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
-                selected = state.newDirection == "out",
-                onClick = { viewModel.onNewDirectionChange("out") },
-                label = { Text("Expense") },
-            )
-            FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
-                selected = state.newDirection == "in",
-                onClick = { viewModel.onNewDirectionChange("in") },
-                label = { Text("Income") },
-            )
-        }
+        EZSegmentedSelector(
+            options = listOf("out", "in"),
+            selected = state.newDirection,
+            onSelect = viewModel::onNewDirectionChange,
+            label = { value -> if (value == "in") "Income" else "Expense" },
+        )
         EZField("Date (YYYY-MM-DD)", state.date, viewModel::onDateChange)
         EZField("Account ID", state.accountId, viewModel::onAccountChange)
         EZField("Category ID (optional)", state.categoryId, viewModel::onCategoryChange)

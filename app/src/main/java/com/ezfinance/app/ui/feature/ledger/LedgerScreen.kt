@@ -36,6 +36,7 @@ import com.ezfinance.app.ui.common.EZCard
 import com.ezfinance.app.ui.common.EZErrorState
 import com.ezfinance.app.ui.common.EZField
 import com.ezfinance.app.ui.common.EZSkeleton
+import com.ezfinance.app.ui.common.EZSegmentedSelector
 import com.ezfinance.app.ui.common.money
 
 private fun moneyInline(currency: String, amount: Double): String = money(currency, amount)
@@ -137,10 +138,12 @@ private fun EntryDrawer(state: LedgerUiState, viewModel: LedgerViewModel) {
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = state.direction == "in", onClick = { viewModel.onDirection("in") }, label = { Text("You Gave") })
-            FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = state.direction == "out", onClick = { viewModel.onDirection("out") }, label = { Text("You Got") })
-        }
+        EZSegmentedSelector(
+            options = listOf("in", "out"),
+            selected = state.direction,
+            onSelect = viewModel::onDirection,
+            label = { value -> if (value == "in") "You Gave" else "You Got" },
+        )
         EZField("Amount", state.amount, viewModel::onAmount)
         EZField("Contact ID (optional)", state.contactId, viewModel::onFormContact)
         EZField("Date (YYYY-MM-DD)", state.date, viewModel::onDate)

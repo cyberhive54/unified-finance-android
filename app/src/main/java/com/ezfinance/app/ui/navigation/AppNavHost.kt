@@ -23,11 +23,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
@@ -35,7 +37,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,12 +45,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -179,13 +182,27 @@ private fun MorphingDock(
     ) {
         Hubs.all.forEach { hub ->
             val selected = state.selectedHub == hub
+            val showActions = selected && hub != Hubs.SETTINGS && DockGraph.canGoBack(current, hub)
+            // Capsule widens further when Home/Back appear so both keep 48dp targets and the
+            // page label is not crushed (mockup states A/C in android-glass-dock-mockups).
             val width by animateDpAsState(
-                targetValue = if (selected && hub != Hubs.SETTINGS) 148.dp else 44.dp,
+                targetValue = when {
+                    showActions -> 184.dp
+                    selected && hub != Hubs.SETTINGS -> 148.dp
+                    else -> 48.dp
+                },
                 animationSpec = motionSpec(reduceMotion),
                 label = "dock-width",
             )
-            val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            Pressable(onClick = { onHubTap(hub) }, modifier = Modifier.width(width)) {
+            val colors = LocalAppColors.current
+            // Capsule content sits on refracting puck tint: onSurface, not accent, so contrast
+            // does not depend on whatever scrolls behind the dock.
+            val capsuleColor = MaterialTheme.colorScheme.onSurface
+            val idleColor = MaterialTheme.colorScheme.onSurfaceVariant
+            Pressable(
+                onClick = { onHubTap(hub) },
+                modifier = Modifier.width(width).height(48.dp),
+            ) {
                 if (selected && hub != Hubs.SETTINGS) {
                     GlassPuck(backdrop = backdrop, modifier = Modifier.fillMaxSize()) {}
                 }
@@ -195,27 +212,40 @@ private fun MorphingDock(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (DockGraph.canGoBack(current, hub)) {
-                            IconButton(onClick = onHome, modifier = Modifier.size(40.dp)) {
-                                Icon(Icons.Filled.Home, contentDescription = "Module home", tint = color)
+                        if (showActions) {
+                            IconButton(onClick = onHome, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Filled.Home, contentDescription = "Module home", tint = capsuleColor)
                             }
-                            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+                            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.ArrowBack,
                                     contentDescription = "Back",
-                                    tint = color,
+                                    tint = capsuleColor,
                                 )
                             }
                         }
                         Text(
                             DockGraph.pageLabel(current) ?: DockGraph.label(hub),
                             style = MaterialTheme.typography.labelMedium,
-                            color = color,
+                            color = capsuleColor,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else if (selected) {
+                    // Settings: plain slot, no puck. Selected is told by the accent icon plus
+                    // a dot underneath — never colour alone.
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(hubIcon(hub), contentDescription = DockGraph.label(hub), tint = colors.accentStrong)
+                        Box(
+                            Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(colors.accent),
                         )
                     }
                 } else {
-                    Icon(hubIcon(hub), contentDescription = DockGraph.label(hub), tint = color)
+                    Icon(hubIcon(hub), contentDescription = DockGraph.label(hub), tint = idleColor)
                 }
             }
         }
@@ -234,6 +264,7 @@ private fun ModulePanel(
     val hub = state.selectedHub ?: return
     if (hub == Hubs.SETTINGS) return
     val reduceMotion = LocalReduceMotion.current
+    val colors = LocalAppColors.current
     val origin = TransformOrigin(0.5f, 1f)
     Box(
         Modifier.fillMaxSize().padding(bottom = 88.dp),
@@ -252,7 +283,15 @@ private fun ModulePanel(
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.fillMaxWidth(0.7f),
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                    // Scrim inside the glass (mirrors GlassSheet): rows never sit on raw refraction.
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.86f))
+                            .padding(6.dp),
+                    ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 DockGraph.label(hub),
@@ -260,32 +299,44 @@ private fun ModulePanel(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(onClick = onDismiss) { Text("Close") }
+                            IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Filled.Close, contentDescription = "Close module pages")
+                            }
                         }
                         Spacer(Modifier.height(4.dp))
                         DockGraph.pages[hub].orEmpty().forEach { page ->
-                            Pressable(onClick = { onSelect(page.route) }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            val isCurrent = page.route == current
+                            Pressable(
+                                onClick = { onSelect(page.route) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isCurrent) colors.accentSoft else Color.Transparent),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
                                     Text(
                                         page.label,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.weight(1f),
                                     )
-                                    if (page.route == current) {
-                                        Text("●", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    if (isCurrent) {
+                                        Box(
+                                            Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(colors.accent),
+                                        )
                                     }
                                 }
                             }
                         }
                     }
                 }
-                Spacer(Modifier.height(6.dp))
-                Box(
-                    Modifier
-                        .size(24.dp, 8.dp)
-                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(0.dp, 0.dp, 6.dp, 6.dp)),
-                )
             }
         }
     }
