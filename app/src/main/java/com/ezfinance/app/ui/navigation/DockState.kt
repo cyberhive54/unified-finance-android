@@ -72,3 +72,23 @@ object DockGraph {
 
     fun pageLabel(route: String): String? = pages.values.flatten().firstOrNull { it.route == route }?.label
 }
+
+/**
+ * Dock puck left edge (dp) relative to the dock's outer box: centred on its slot,
+ * but at the first/last slots the overflow shifts inward so at least 2dp of space
+ * always remains between the puck and the dock's inner edge (UI_POLISH step 12).
+ * Dock geometry: 6dp padding, 2dp slot gaps, 1dp border (outer offset 7dp first slot).
+ */
+fun dockPuckLeftDp(
+    index: Int,
+    slotWidthDp: Float,
+    dockWidthDp: Float,
+    puckWidthDp: Float = 74f,
+    gapDp: Float = 2f,
+    firstSlotLeftDp: Float = 7f,
+    minInnerMarginDp: Float = 2f,
+): Float {
+    val centered = firstSlotLeftDp + index * (slotWidthDp + gapDp) + (slotWidthDp - puckWidthDp) / 2f
+    val maxLeft = (dockWidthDp - 1f - minInnerMarginDp - puckWidthDp).coerceAtLeast(1f + minInnerMarginDp)
+    return centered.coerceIn(1f + minInnerMarginDp, maxLeft)
+}

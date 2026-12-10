@@ -388,7 +388,7 @@ fun BudgetScreen(viewModel: BudgetViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.load() }
 
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
         when {
             state.isLoading -> EZSkeleton(rows = 5)

@@ -209,7 +209,7 @@ fun LedgerScreen(viewModel: LedgerViewModel, modifier: Modifier = Modifier) {
     // drawer has the You Gave / You Got segmented selector).
     RegisterScrollChrome(listState, fabLabel = "+ New entry", fabAction = { viewModel.quickAdd("in") })
 
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
         when {
             state.isLoading -> EZSkeleton(rows = 5)
@@ -219,8 +219,9 @@ fun LedgerScreen(viewModel: LedgerViewModel, modifier: Modifier = Modifier) {
                 EZButton("Try again", viewModel::load)
             }
             else -> {
-                KpiBand(state)
+                // Search/filter sits directly below the selector track (UI_POLISH §3).
                 FilterBar(state, viewModel)
+                KpiBand(state)
                 if (visible.isEmpty()) {
                     Text("No ledger entries match these filters.", style = MaterialTheme.typography.bodyMedium)
                 } else {

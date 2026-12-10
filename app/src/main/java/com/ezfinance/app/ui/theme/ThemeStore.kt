@@ -30,7 +30,28 @@ data class ThemePreferences(
     val glassBlurPct: Int = 100,
     val glassRimDp: Float = 2f,
     val glassTintPct: Int = 100,
+    /** Dock material (UI_POLISH step 29): user-selectable, complete opaque default. */
+    val dockMaterial: String = DockMaterial.OPAQUE.name,
+    /** Munim edge lines (UI_POLISH): thickness 2–10dp, height 40–200dp (defaults 4/60). */
+    val munimEdgeThicknessDp: Float = 4f,
+    val munimEdgeHeightDp: Float = 60f,
+    val munimEdgeLeftEnabled: Boolean = true,
+    val munimEdgeRightEnabled: Boolean = true,
 )
+
+enum class DockMaterial(val label: String) {
+    OPAQUE("Complete opaque"),
+    LIQUID_OPAQUE("Liquid opaque"),
+    REFRACTIVE("Transparent refracted"),
+    TRANSLUCENT("Translucent"),
+}
+
+fun parseDockMaterial(value: String?): DockMaterial =
+    runCatching { value?.let(DockMaterial::valueOf) }.getOrNull() ?: DockMaterial.OPAQUE
+
+/** Munim edge ranges (UI_POLISH step 29): thickness 2–10dp, height 40–200dp. */
+fun clampMunimThicknessDp(dp: Float): Float = dp.coerceIn(2f, 10f)
+fun clampMunimHeightDp(dp: Float): Float = dp.coerceIn(40f, 200f)
 
 /** Pure resolution helpers: no Android types, so they are JVM-unit-testable. */
 fun resolveDark(mode: ThemeMode, systemInDarkTheme: Boolean): Boolean = when (mode) {
@@ -65,6 +86,11 @@ private object Keys {
     val GLASS_BLUR_PCT = intPreferencesKey("glass_blur_pct")
     val GLASS_RIM_DP = floatPreferencesKey("glass_rim_dp")
     val GLASS_TINT_PCT = intPreferencesKey("glass_tint_pct")
+    val DOCK_MATERIAL = stringPreferencesKey("dock_material")
+    val MUNIM_EDGE_THICKNESS = floatPreferencesKey("munim_edge_thickness_dp")
+    val MUNIM_EDGE_HEIGHT = floatPreferencesKey("munim_edge_height_dp")
+    val MUNIM_EDGE_LEFT = booleanPreferencesKey("munim_edge_left")
+    val MUNIM_EDGE_RIGHT = booleanPreferencesKey("munim_edge_right")
 }
 
 /** Single owner of persisted theme state; no second state container. */
@@ -82,6 +108,11 @@ class ThemeStore(private val context: Context) {
             glassBlurPct = (prefs[Keys.GLASS_BLUR_PCT] ?: 100).coerceIn(0, 100),
             glassRimDp = (prefs[Keys.GLASS_RIM_DP] ?: 2f).coerceIn(0.5f, 3f),
             glassTintPct = (prefs[Keys.GLASS_TINT_PCT] ?: 100).coerceIn(0, 100),
+            dockMaterial = prefs[Keys.DOCK_MATERIAL] ?: DockMaterial.OPAQUE.name,
+            munimEdgeThicknessDp = clampMunimThicknessDp(prefs[Keys.MUNIM_EDGE_THICKNESS] ?: 4f),
+            munimEdgeHeightDp = clampMunimHeightDp(prefs[Keys.MUNIM_EDGE_HEIGHT] ?: 60f),
+            munimEdgeLeftEnabled = prefs[Keys.MUNIM_EDGE_LEFT] ?: true,
+            munimEdgeRightEnabled = prefs[Keys.MUNIM_EDGE_RIGHT] ?: true,
         )
     }
 
@@ -108,6 +139,16 @@ class ThemeStore(private val context: Context) {
     suspend fun setGlassRimDp(dp: Float) = edit { it[Keys.GLASS_RIM_DP] = dp.coerceIn(0.5f, 3f) }
 
     suspend fun setGlassTintPct(pct: Int) = edit { it[Keys.GLASS_TINT_PCT] = pct.coerceIn(0, 100) }
+
+    suspend fun setDockMaterial(material: DockMaterial) = edit { it[Keys.DOCK_MATERIAL] = material.name }
+
+    suspend fun setMunimEdgeThicknessDp(dp: Float) = edit { it[Keys.MUNIM_EDGE_THICKNESS] = clampMunimThicknessDp(dp) }
+
+    suspend fun setMunimEdgeHeightDp(dp: Float) = edit { it[Keys.MUNIM_EDGE_HEIGHT] = clampMunimHeightDp(dp) }
+
+    suspend fun setMunimEdgeLeftEnabled(enabled: Boolean) = edit { it[Keys.MUNIM_EDGE_LEFT] = enabled }
+
+    suspend fun setMunimEdgeRightEnabled(enabled: Boolean) = edit { it[Keys.MUNIM_EDGE_RIGHT] = enabled }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         context.themeDataStore.edit(block)

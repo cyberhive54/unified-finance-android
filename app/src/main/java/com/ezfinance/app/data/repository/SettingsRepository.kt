@@ -91,6 +91,11 @@ class SettingsRepository(
     suspend fun setGlassBlurPct(pct: Int) = themeStore.setGlassBlurPct(pct)
     suspend fun setGlassRimDp(dp: Float) = themeStore.setGlassRimDp(dp)
     suspend fun setGlassTintPct(pct: Int) = themeStore.setGlassTintPct(pct)
+    suspend fun setDockMaterial(material: com.ezfinance.app.ui.theme.DockMaterial) = themeStore.setDockMaterial(material)
+    suspend fun setMunimEdgeThicknessDp(dp: Float) = themeStore.setMunimEdgeThicknessDp(dp)
+    suspend fun setMunimEdgeHeightDp(dp: Float) = themeStore.setMunimEdgeHeightDp(dp)
+    suspend fun setMunimEdgeLeftEnabled(enabled: Boolean) = themeStore.setMunimEdgeLeftEnabled(enabled)
+    suspend fun setMunimEdgeRightEnabled(enabled: Boolean) = themeStore.setMunimEdgeRightEnabled(enabled)
 
     suspend fun setNotification(category: String, enabled: Boolean) {
         val key = when (category) {

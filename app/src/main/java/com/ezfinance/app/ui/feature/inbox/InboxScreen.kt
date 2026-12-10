@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -41,7 +42,9 @@ import androidx.lifecycle.viewModelScope
 import com.ezfinance.app.data.capture.CaptureQueue
 import com.ezfinance.app.data.capture.ParserRegistry
 import com.ezfinance.app.data.capture.capturedDate
+import com.ezfinance.app.data.model.NotificationRow
 import com.ezfinance.app.data.repository.AccountsRepository
+import com.ezfinance.app.data.repository.ActivityRepository
 import com.ezfinance.app.data.repository.CapturedItem
 import com.ezfinance.app.data.repository.CaptureRepository
 import com.ezfinance.app.ui.common.EZButton
@@ -49,6 +52,8 @@ import com.ezfinance.app.ui.common.EZCard
 import com.ezfinance.app.ui.common.EZErrorState
 import com.ezfinance.app.ui.common.EZField
 import com.ezfinance.app.ui.common.EZPillRow
+import com.ezfinance.app.ui.common.Pressable
+import com.ezfinance.app.ui.common.SelectorTrack
 import com.ezfinance.app.ui.common.EZSegmentedSelector
 import com.ezfinance.app.ui.common.EZSkeleton
 import com.ezfinance.app.ui.common.money
@@ -73,6 +78,8 @@ fun inboxTabLabel(tab: String): String = when (tab) {
 
 data class InboxUiState(
     val tab: String = "detected",
+    val query: String = "",
+    val notifications: List<NotificationRow> = emptyList(),
     val items: List<CapturedItem> = emptyList(),
     val detectedCount: Int = 0,
     val accounts: List<Pair<String, String>> = emptyList(),
@@ -93,7 +100,33 @@ data class InboxUiState(
 class InboxViewModel(
     private val capture: CaptureRepository = CaptureRepository(),
     private val accountsRepository: AccountsRepository = AccountsRepository(),
+    private val activityRepository: ActivityRepository = ActivityRepository(),
 ) : ViewModel() {
+
+    val notifUnread: Int get() = _uiState.value.notifications.count { it.readAt == null }
+
+    fun onQuery(value: String) = _uiState.update { it.copy(query = value) }
+
+    fun markNotificationRead(id: String) {
+        viewModelScope.launch {
+            activityRepository.markRead(id)
+            loadNotifications()
+        }
+    }
+
+    fun markAllNotificationsRead() {
+        val ids = _uiState.value.notifications.filter { it.readAt == null }.map { it.id }
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            activityRepository.markAllRead(ids)
+            loadNotifications()
+        }
+    }
+
+    private suspend fun loadNotifications() {
+        val items = activityRepository.loadNotifications().getOrDefault(emptyList())
+        _uiState.update { it.copy(notifications = items) }
+    }
 
     private val _uiState = MutableStateFlow(InboxUiState())
     val uiState: StateFlow<InboxUiState> = _uiState.asStateFlow()
@@ -102,6 +135,7 @@ class InboxViewModel(
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
             drainQueue(context)
+            loadNotifications()
             val accounts = accountsRepository.load().getOrNull()?.accounts
                 ?.map { it.id to it.name }.orEmpty()
             val count = capture.detectedCount()
@@ -329,14 +363,17 @@ fun InboxScreen(
     val listState = rememberLazyListState()
     RegisterScrollChrome(listState)
 
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        EZPillRow(
+    Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SelectorTrack(
             options = inboxTabs,
             selected = state.tab,
             onSelect = viewModel::selectTab,
             label = { inboxTabLabel(it) },
             badgeFor = { tab -> if (tab == "detected") state.detectedCount else null },
         )
+        if (state.tab == "detected") {
+            EZField("Search detected payments…", state.query, viewModel::onQuery)
+        }
         if (state.tab == "detected") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (smsGranted) {
@@ -382,13 +419,70 @@ fun InboxScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             else -> LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.items, key = { it.row.id }) { item ->
+                val visibleItems = if (state.query.isBlank()) state.items else state.items.filter { item ->
+                    val q = state.query.trim().lowercase()
+                    (item.fields.merchant?.lowercase()?.contains(q) == true) ||
+                        (item.row.sender.lowercase().contains(q)) ||
+                        item.fields.amount.toString().contains(q)
+                }
+                items(visibleItems, key = { it.row.id }) { item ->
                     DetectedCard(
                         item = item,
                         state = state,
                         viewModel = viewModel,
                         onChanged = { viewModel.load(context) },
                     )
+                }
+                if (state.tab == "detected" && state.notifications.isNotEmpty()) {
+                    item {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Notifications",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (state.notifications.any { it.readAt == null }) {
+                        item {
+                            TextButton(onClick = viewModel::markAllNotificationsRead) { Text("Mark all read") }
+                        }
+                    }
+                    items(state.notifications, key = { "notif-${it.id}" }) { notif ->
+                        Pressable(
+                            onClick = { if (notif.readAt == null) viewModel.markNotificationRead(notif.id) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            EZCard {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            notif.title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = if (notif.readAt == null) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        notif.body?.takeIf { it.isNotBlank() }?.let { body ->
+                                            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text(
+                                            "${notif.kind.replace('_', ' ')} · ${notif.createdAt.take(10)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (notif.readAt == null) {
+                                        Box(
+                                            Modifier
+                                                .size(9.dp)
+                                                .clip(com.kyant.shapes.Capsule())
+                                                .background(MaterialTheme.colorScheme.primary),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(2.dp))
+                    }
                 }
             }
         }

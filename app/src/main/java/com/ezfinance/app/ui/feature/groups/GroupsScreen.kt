@@ -98,7 +98,7 @@ fun GroupsScreen(
     val listState = rememberLazyListState()
     RegisterScrollChrome(listState)
 
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             "Group nets and settle-up suggestions. Invite/join is deferred to a later slice.",
             style = MaterialTheme.typography.labelSmall,

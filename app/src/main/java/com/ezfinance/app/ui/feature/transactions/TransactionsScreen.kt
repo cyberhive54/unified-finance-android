@@ -113,7 +113,7 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
     val listState = rememberLazyListState()
     RegisterScrollChrome(listState, fabLabel = "+ Add transaction", fabAction = { viewModel.openAdd() })
 
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
         when {
             state.isLoading -> EZSkeleton(rows = 5)

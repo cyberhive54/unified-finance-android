@@ -71,6 +71,19 @@ class DockStateTest {
     }
 
     @Test
+    fun `puck centres on middle slots and clamps inward at both edge slots`() {
+        // 360dp screen: dock 336dp wide, slots (336-12-8)/5 = 63.2dp.
+        val slotW = 63.2f
+        val dockW = 336f
+        // First slot: centred would be 7 + (63.2-74)/2 = 1.6 -> clamped to 3 (1 border + 2 inner margin).
+        assertEquals(3f, dockPuckLeftDp(0, slotW, dockW), 0.001f)
+        // Middle slot (index 2): purely centred, no clamp.
+        assertEquals(7f + 2 * 65.2f + (63.2f - 74f) / 2f, dockPuckLeftDp(2, slotW, dockW), 0.001f)
+        // Last slot: clamped so right edge keeps 2dp inner margin (maxLeft = 336-1-2-74 = 259).
+        assertEquals(259f, dockPuckLeftDp(4, slotW, dockW), 0.001f)
+    }
+
+    @Test
     fun `hub roots are the first selector page`() {
         Hubs.all.forEach { hub ->
             assertEquals(DockGraph.pages[hub]!!.first().route, DockGraph.root(hub))

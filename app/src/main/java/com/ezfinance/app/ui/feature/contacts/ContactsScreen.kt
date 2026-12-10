@@ -272,7 +272,7 @@ fun ContactsScreen(viewModel: ContactsViewModel, modifier: Modifier = Modifier) 
     val listState = rememberLazyListState()
     RegisterScrollChrome(listState, fabLabel = "+ Add contact", fabAction = { viewModel.openCreate() })
 
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         EZField("Search", state.query, viewModel::onQuery)
         EZSegmentedSelector(
             options = ContactView.entries,

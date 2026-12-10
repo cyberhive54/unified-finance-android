@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.ezfinance.app.ui.common.EZSegmentedSelector
+import com.ezfinance.app.ui.common.EZPillRow
+import com.ezfinance.app.ui.theme.DockMaterial
+import com.ezfinance.app.ui.theme.parseDockMaterial
 import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -74,7 +77,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
     RegisterScrollChrome(listState)
 
     LazyColumn(
-        modifier.fillMaxSize().padding(16.dp),
+        modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp),
         state = listState,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -178,6 +181,57 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
                         draggingGlass = false
                         viewModel.setGlassTintPct(draft.tintPct)
                     },
+                )
+            }
+        }
+
+        item {
+            var thickDraft by remember(state.theme.munimEdgeThicknessDp) {
+                androidx.compose.runtime.mutableFloatStateOf(state.theme.munimEdgeThicknessDp)
+            }
+            var heightDraft by remember(state.theme.munimEdgeHeightDp) {
+                androidx.compose.runtime.mutableFloatStateOf(state.theme.munimEdgeHeightDp)
+            }
+            GlassCard {
+                Text("Dock & Munim edges", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Dock material applies everywhere. Complete opaque is the default.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                EZPillRow(
+                    options = DockMaterial.entries,
+                    selected = parseDockMaterial(state.theme.dockMaterial),
+                    onSelect = viewModel::setDockMaterial,
+                    label = { it.label },
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Munim lives on the screen-edge lines at dock height. Pull inward from either line and release past halfway to open it. Thickness 2–10dp, height 40–200dp.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                ToggleRow("Left edge line", state.theme.munimEdgeLeftEnabled) { viewModel.setMunimEdgeLeftEnabled(it) }
+                ToggleRow("Right edge line", state.theme.munimEdgeRightEnabled) { viewModel.setMunimEdgeRightEnabled(it) }
+                Spacer(Modifier.height(4.dp))
+                Text("Line thickness ${"%.1f".format(thickDraft)}dp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+                Slider(
+                    value = thickDraft,
+                    onValueChange = { thickDraft = it },
+                    onValueChangeFinished = { viewModel.setMunimEdgeThicknessDp(thickDraft) },
+                    valueRange = 2f..10f,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Line height ${heightDraft.toInt()}dp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+                Slider(
+                    value = heightDraft,
+                    onValueChange = { heightDraft = it },
+                    onValueChangeFinished = { viewModel.setMunimEdgeHeightDp(heightDraft) },
+                    valueRange = 40f..200f,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }

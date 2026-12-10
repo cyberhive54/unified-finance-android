@@ -92,7 +92,7 @@ fun NotificationsScreen(
     val listState = rememberLazyListState()
     RegisterScrollChrome(listState)
 
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
             state.isLoading -> EZSkeleton(rows = 4)
             state.error != null -> EZErrorState(message = state.error!!, onRetry = viewModel::load)

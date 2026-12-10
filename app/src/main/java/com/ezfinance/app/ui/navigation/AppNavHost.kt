@@ -1,5 +1,8 @@
 package com.ezfinance.app.ui.navigation
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
@@ -8,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,12 +31,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
@@ -44,9 +50,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,6 +66,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -69,6 +80,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -134,7 +146,11 @@ import com.ezfinance.app.ui.feature.settings.SettingsScreen
 import com.ezfinance.app.ui.feature.settings.SettingsViewModel
 import com.ezfinance.app.ui.feature.transactions.TransactionsScreen
 import com.ezfinance.app.ui.feature.transactions.TransactionsViewModel
+import com.ezfinance.app.ui.common.SelectorTrack
+import com.ezfinance.app.ui.theme.DockMaterial
 import com.ezfinance.app.ui.theme.LocalAppColors
+import com.ezfinance.app.ui.theme.ThemePreferences
+import com.ezfinance.app.ui.theme.parseDockMaterial
 import com.ezfinance.app.ui.theme.LocalReduceMotion
 import com.ezfinance.app.ui.theme.ThemeStore
 import com.kyant.backdrop.Backdrop
@@ -147,16 +163,7 @@ private fun signerHosts(): List<String> = BuildConfig.ATTACHMENTS_SIGNER_HOSTS
     .map { it.trim().lowercase() }
     .filter { it.isNotEmpty() }
 
-private fun hubIcon(hub: String): ImageVector = when (hub) {
-    Hubs.DASHBOARD -> Icons.Filled.Home
-    Hubs.FINANCE -> Icons.Filled.AccountCircle
-    Hubs.LEDGER -> Icons.AutoMirrored.Filled.List
-    Hubs.SPLITEE -> Icons.Filled.Person
-    Hubs.INBOX -> Icons.Filled.Email
-    else -> Icons.Filled.Home
-}
-
-/** 48dp glass circle chrome button (bell/gear); badge is a small count chip. */
+/** 48dp touch target with a 40dp visual glass circle (UI_POLISH §2); badge is a small count chip. */
 @Composable
 private fun GlassCircleButton(
     backdrop: Backdrop,
@@ -169,9 +176,12 @@ private fun GlassCircleButton(
         Modifier
             .size(48.dp)
             .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
     ) {
-        GlassSurface(backdrop = backdrop, shape = CircleShape, modifier = Modifier.fillMaxSize()) {
-            Pressable(onClick = onClick, modifier = Modifier.fillMaxSize()) { content() }
+        Box(Modifier.size(40.dp)) {
+            GlassSurface(backdrop = backdrop, shape = CircleShape, modifier = Modifier.fillMaxSize()) {
+                Pressable(onClick = onClick, modifier = Modifier.fillMaxSize()) { content() }
+            }
         }
         if (badge > 0) {
             Box(
@@ -194,107 +204,6 @@ private fun GlassCircleButton(
     }
 }
 
-/**
- * Fixed five-slot dock (2026-12-11 plan): every slot always shows icon over
- * label at an equal fixed width; selection is told apart only by the dark
- * inset [GlassPuck] gliding behind the slot — no width animation, no morph,
- * no panel. Slot width derives from the available dock width so five slots
- * plus the Munim pill fit a 360dp screen.
- */
-@Composable
-private fun FixedDock(
-    backdrop: Backdrop,
-    selectedHub: String?,
-    onHubTap: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    inboxBadge: Int = 0,
-) {
-    val reduceMotion = LocalReduceMotion.current
-    val capsuleColor = MaterialTheme.colorScheme.onSurface
-    val idleColor = MaterialTheme.colorScheme.onSurfaceVariant
-    BoxWithConstraints(modifier) {
-        val slotWidth = (maxWidth - 12.dp - 8.dp) / 5
-        val selectedIndex = Hubs.all.indexOf(selectedHub).coerceAtLeast(0)
-        val puckX by animateDpAsState(
-            targetValue = 6.dp + (slotWidth + 2.dp) * selectedIndex,
-            animationSpec = motionSpec(reduceMotion),
-            label = "dock-puck-x",
-        )
-        val puckAlpha by animateFloatAsState(
-            targetValue = if (selectedHub == null) 0f else 1f,
-            animationSpec = motionSpec(reduceMotion),
-            label = "dock-puck-alpha",
-        )
-        Box {
-            GlassPuck(
-                backdrop = backdrop,
-                modifier = Modifier
-                    .offset(x = puckX, y = 6.dp)
-                    .width(slotWidth)
-                    .height(56.dp)
-                    .alpha(puckAlpha),
-            ) {}
-            Row(
-                Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Hubs.all.forEach { hub ->
-                    val selected = hub == selectedHub
-                    val tint = if (selected) capsuleColor else idleColor
-                    Pressable(
-                        onClick = { onHubTap(hub) },
-                        modifier = Modifier
-                            .width(slotWidth)
-                            .height(56.dp)
-                            .semantics { this.selected = selected },
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box {
-                                Icon(
-                                    hubIcon(hub),
-                                    contentDescription = DockGraph.label(hub),
-                                    tint = tint,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                                if (hub == Hubs.INBOX && inboxBadge > 0) {
-                                    Box(
-                                        Modifier
-                                            .align(Alignment.TopEnd)
-                                            .offset(x = 6.dp, y = (-4).dp)
-                                            .size(16.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.error),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            if (inboxBadge > 9) "9+" else inboxBadge.toString(),
-                                            fontSize = 10.sp,
-                                            lineHeight = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onError,
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                DockGraph.label(hub),
-                                fontSize = 10.sp,
-                                lineHeight = 12.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = tint,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    if (hub != Hubs.all.last()) Spacer(Modifier.width(2.dp))
-                }
-            }
-        }
-    }
-}
-
 /** One NavHost, one back stack, fixed dock + collapsing header + selector bar. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -305,6 +214,11 @@ fun AppNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val current = backStackEntry?.destination?.route ?: Routes.OVERVIEW
     val glassBackdrop = rememberLayerBackdrop()
+    val themeContext = LocalContext.current
+    val themeStore = remember(themeContext) { ThemeStore(themeContext) }
+    val themePrefs by themeStore.preferences.collectAsState(ThemePreferences())
+    val dockMaterial = parseDockMaterial(themePrefs.dockMaterial)
+    var pullProgress by remember { mutableFloatStateOf(0f) }
     val chrome = remember { ScrollChromeState() }
     val reduceMotion = LocalReduceMotion.current
     val colors = LocalAppColors.current
@@ -371,12 +285,26 @@ fun AppNavHost(
     var showMunim by remember { mutableStateOf(false) }
     var unreadCount by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var detectedCount by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var historyCount by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var accountsCount by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     LaunchedEffect(current) {
         unreadCount = ActivityRepository().unreadCount()
         detectedCount = CaptureRepository().detectedCount()
+        historyCount = runCatching { ActivityRepository().loadActivity().getOrThrow().rows.size }.getOrDefault(0)
+        accountsCount = runCatching { AccountsRepository().load().getOrThrow().accounts.size }.getOrDefault(0)
     }
 
     Box(modifier.fillMaxSize()) {
+      Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                renderEffect = if (pullProgress > 0.02f) {
+                    val r = 2f + 6f * pullProgress
+                    BlurEffect(r, r, TileMode.Decal)
+                } else null
+            },
+      ) {
         // Recorded ground: sibling of every glass surface (dock, puck, header
         // buttons, Munim). Content scrolls under the floating dock; the ground
         // gradient continues behind it with a soft fade (no black band).
@@ -533,7 +461,9 @@ fun AppNavHost(
                         Text(
                             if (current.startsWith("group_detail/")) "Group" else Routes.label(hubCurrent),
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight(650),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -543,15 +473,15 @@ fun AppNavHost(
                         )
                         GlassCircleButton(
                             backdrop = glassBackdrop,
-                            contentDescription = "Notifications",
-                            badge = unreadCount,
-                            onClick = { navigateTo(Routes.NOTIFICATIONS) },
+                            contentDescription = "Review",
+                            badge = detectedCount + unreadCount,
+                            onClick = { navigateTo(Routes.INBOX) },
                         ) {
                             Icon(
-                                Icons.Filled.Notifications,
-                                contentDescription = "Notifications",
+                                Icons.Filled.CheckCircle,
+                                contentDescription = "Review",
                                 tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                         Spacer(Modifier.width(8.dp))
@@ -564,77 +494,57 @@ fun AppNavHost(
                                 Icons.Filled.Settings,
                                 contentDescription = "Settings",
                                 tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }
                 }
             }
             if (showSelector) {
-                EZPillRow(
+                SelectorTrack(
                     options = selectorPages.map { it.route },
                     selected = hubCurrent,
                     onSelect = ::navigateTo,
                     label = { route -> DockGraph.pageLabel(route) ?: Routes.label(route) },
-                    modifier = Modifier.padding(vertical = 6.dp),
+                    badgeFor = { route ->
+                        when (route) {
+                            Routes.HISTORY -> historyCount.takeIf { it > 0 }
+                            Routes.ACCOUNTS -> accountsCount.takeIf { it > 0 }
+                            else -> null
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                 )
             }
         }
 
-        // Bottom dock + Munim pill: dock slides away on scroll-up, Munim stays.
-        BoxWithConstraints(
+        // Bottom dock: 60dp fluid bar; slides away on scroll-up. Munim is the
+        // edge lines (MunimEdgeLayer below), not a button in the dock.
+        Box(
             Modifier
                 .fillMaxSize()
                 .navigationBarsPadding()
-                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
         ) {
-            val dockWidth = maxWidth - 68.dp - 8.dp
-            GlassSurface(
-                backdrop = glassBackdrop,
-                shape = Capsule(),
-                modifier = Modifier
+            Box(
+                Modifier
                     .align(Alignment.BottomStart)
+                    .fillMaxWidth()
                     .offset(y = dockSlideY),
             ) {
                 FixedDock(
                     backdrop = glassBackdrop,
                     selectedHub = selectedHub,
                     onHubTap = ::onHubTap,
-                    modifier = Modifier.width(dockWidth),
+                    material = dockMaterial,
+                    modifier = Modifier.fillMaxWidth(),
                     inboxBadge = detectedCount,
                 )
             }
-            // Munim pill: always visible at dock height, bottom-right.
-            GlassSurface(
-                backdrop = glassBackdrop,
-                shape = CircleShape,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(68.dp)
-                    .alpha(chromeAlpha),
-            ) {
-                Pressable(onClick = { showMunim = true }, modifier = Modifier.fillMaxSize()) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(colors.accent, colors.accentStrong))),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.Star,
-                            contentDescription = "Munim",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(30.dp),
-                        )
-                    }
-                }
-            }
         }
 
-        // Contextual FAB: labelled pill above Munim at page top; shrinks to the
-        // + glyph at the bottom-left corner while the dock is hidden. The X
-        // and Y travels are independent springs.
+        // Contextual FAB: round + circle with its label below; shrinks to the
+        // bare + at bottom-left while the dock is hidden (UI_POLISH §4).
         val fabLabel = chrome.fabLabel
         val fabAction = chrome.fabAction
         if (fabLabel != null && fabAction != null) {
@@ -645,12 +555,12 @@ fun AppNavHost(
             ) {
                 val shrunk = scroll.hidden
                 val fabX by animateDpAsState(
-                    targetValue = if (shrunk) 80.dp - maxWidth else 0.dp,
+                    targetValue = if (shrunk) 78.dp - maxWidth else 0.dp,
                     animationSpec = motionSpec(reduceMotion),
                     label = "fab-x",
                 )
                 val fabY by animateDpAsState(
-                    targetValue = if (shrunk) 76.dp else 0.dp,
+                    targetValue = if (shrunk) 88.dp else 0.dp,
                     animationSpec = motionSpec(reduceMotion),
                     label = "fab-y",
                 )
@@ -659,63 +569,70 @@ fun AppNavHost(
                     animationSpec = motionSpec(reduceMotion),
                     label = "fab-alpha",
                 )
-                GlassSurface(
-                    backdrop = glassBackdrop,
-                    shape = Capsule(),
+                Pressable(
+                    onClick = fabAction,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 18.dp, bottom = 88.dp)
+                        .padding(end = 10.dp, bottom = 100.dp)
                         .offset(x = fabX, y = fabY)
-                        .alpha(fabAlpha),
+                        .alpha(fabAlpha)
+                        .animateContentSize(motionSpec(reduceMotion)),
                 ) {
-                    Pressable(onClick = fabAction, modifier = Modifier.animateContentSize(motionSpec(reduceMotion))) {
-                        AnimatedContent(
-                            targetState = shrunk,
-                            transitionSpec = {
-                                (fadeIn(motionSpec(reduceMotion))) togetherWith
-                                    (fadeOut(motionSpec(reduceMotion)))
-                            },
-                            label = "fab-content",
-                        ) { isShrunk ->
-                            if (isShrunk) {
-                                Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Filled.Add,
-                                        contentDescription = fabLabel,
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                }
-                            } else {
-                                Row(
-                                    Modifier
-                                        .height(56.dp)
-                                        .clip(Capsule())
-                                        .background(MaterialTheme.colorScheme.primary)
-                                        .padding(horizontal = 18.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Add,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        fabLabel,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        maxLines = 1,
-                                    )
-                                }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.Add,
+                                contentDescription = fabLabel,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = !shrunk,
+                            enter = fadeIn(motionSpec(reduceMotion)) + expandVertically(motionSpec(reduceMotion)),
+                            exit = fadeOut(motionSpec(reduceMotion)) + shrinkVertically(motionSpec(reduceMotion)),
+                        ) {
+                            Box(
+                                Modifier
+                                    .padding(top = 5.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    fabLabel,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                )
                             }
                         }
                     }
                 }
             }
         }
+
+      } // end blurred content wrapper
+
+        MunimEdgeLayer(
+            thicknessDp = themePrefs.munimEdgeThicknessDp,
+            heightDp = themePrefs.munimEdgeHeightDp,
+            leftEnabled = themePrefs.munimEdgeLeftEnabled,
+            rightEnabled = themePrefs.munimEdgeRightEnabled,
+            faded = scroll.hidden,
+            imeVisible = imeVisible,
+            onProgress = { pullProgress = it },
+            onActivate = { showMunim = true },
+        )
 
         if (showMunim) {
             ModalBottomSheet(

@@ -172,7 +172,7 @@ private fun ColumnScope.ReviewStep(state: ImportScreenState, viewModel: ImportVi
 @Composable
 fun ImportScreen(viewModel: ImportViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SourcePicker(state, viewModel)
         StepIndicator(state)
 

@@ -50,6 +50,11 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setGlassBlurPct(pct: Int) = viewModelScope.launch { repository.setGlassBlurPct(pct) }
     fun setGlassRimDp(dp: Float) = viewModelScope.launch { repository.setGlassRimDp(dp) }
     fun setGlassTintPct(pct: Int) = viewModelScope.launch { repository.setGlassTintPct(pct) }
+    fun setDockMaterial(material: com.ezfinance.app.ui.theme.DockMaterial) = viewModelScope.launch { repository.setDockMaterial(material) }
+    fun setMunimEdgeThicknessDp(dp: Float) = viewModelScope.launch { repository.setMunimEdgeThicknessDp(dp) }
+    fun setMunimEdgeHeightDp(dp: Float) = viewModelScope.launch { repository.setMunimEdgeHeightDp(dp) }
+    fun setMunimEdgeLeftEnabled(enabled: Boolean) = viewModelScope.launch { repository.setMunimEdgeLeftEnabled(enabled) }
+    fun setMunimEdgeRightEnabled(enabled: Boolean) = viewModelScope.launch { repository.setMunimEdgeRightEnabled(enabled) }
     fun setNotification(category: String, enabled: Boolean) = viewModelScope.launch {
         repository.setNotification(category, enabled)
     }
