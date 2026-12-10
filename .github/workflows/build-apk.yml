@@ -47,8 +47,10 @@ jobs:
           SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
           echo "Using sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0"
-          "$SDKMANAGER" "platforms;android-37.1" || echo "android-37.1 platform package not found, continuing with android-37"
+          # Platform 37 ships as minor-suffixed packages (android-37.0 / 37.1);
+          # compileSdkMinor=1 targets 37.1. Build-tools 37.x is not required by AGP here.
+          "$SDKMANAGER" "platforms;android-37.1"
+          "$SDKMANAGER" "platforms;android-37.0" || echo "android-37.0 not available, 37.1 already installed"
 
       - uses: gradle/actions/setup-gradle@v4
 
