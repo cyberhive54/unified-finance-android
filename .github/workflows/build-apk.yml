@@ -1,0 +1,61 @@
+name: build-apk
+
+# Builds trigger on push to main (code paths only) or manual dispatch.
+# Doc-only commits do not build. A newer push cancels an in-flight build.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradle/**"
+      - ".github/workflows/build-apk.yml"
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      ATTACHMENTS_SIGNER_URL: ${{ vars.ATTACHMENTS_SIGNER_URL }}
+      ATTACHMENTS_SIGNER_HOSTS: ${{ vars.ATTACHMENTS_SIGNER_HOSTS }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install SDK platform 37
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-37" "build-tools;37.0.0"
+          sdkmanager "platforms;android-37.1" || echo "android-37.1 platform package not found, continuing with android-37"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests + lint gate
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug
+
+      - name: Assemble debug APK
+        run: ./gradlew :app:assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ezfinance-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
