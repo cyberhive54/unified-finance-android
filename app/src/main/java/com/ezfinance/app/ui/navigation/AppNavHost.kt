@@ -1,11 +1,16 @@
 package com.ezfinance.app.ui.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -52,6 +57,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -153,18 +159,27 @@ private fun GlassAppScaffold(
         GlassSurface(
             backdrop = backdrop,
             shape = Capsule(),
+            // Bar hugs its slots (no full-width stretch, no SpaceEvenly voids): width and
+            // height come from the dock content — 6dp padding around 56dp slots.
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp)
                 .padding(bottom = 12.dp)
-                .navigationBarsPadding()
-                .height(72.dp),
+                .navigationBarsPadding(),
             content = { dock() },
         )
     }
 }
 
-/** Five slots; four hubs stretch into a capsule while Settings stays a plain route. */
+/** Slot content arrangements: idle labelled (BeatWave-style), icon-only (neighbours shrink while a toolbar is showing), selected (label in front of icon), inside-page actions. */
+private enum class DockSlotMode { Vertical, IconOnly, Horizontal, Actions }
+
+/**
+ * Five labelled slots in a bar that hugs them (6dp padding, 2dp gaps — no full-width voids).
+ * Every slot always shows icon + label. On selection the puck springs wider and the content
+ * transitions so the label moves in front of the icon (horizontal row) on the same spring;
+ * inside a sub-page it becomes the Home/Back toolbar. Settings stays a plain labelled slot
+ * with no puck — selected is told by accent icon + semibold label, never colour alone.
+ */
 @Composable
 private fun MorphingDock(
     backdrop: Backdrop,
@@ -175,44 +190,67 @@ private fun MorphingDock(
     onBack: () -> Unit,
 ) {
     val reduceMotion = LocalReduceMotion.current
+    val capsuleColor = MaterialTheme.colorScheme.onSurface
+    val idleColor = MaterialTheme.colorScheme.onSurfaceVariant
+    // While one hub shows its Home/Back toolbar, idle neighbours drop their labels (icon-only)
+    // so five slots still fit a 360dp screen: 156 + 4*40 + chrome = 336dp compact.
+    val anyActions = state.selectedHub != null &&
+        state.selectedHub != Hubs.SETTINGS &&
+        DockGraph.canGoBack(current, state.selectedHub)
+    androidx.compose.foundation.layout.BoxWithConstraints {
+    // Narrow phones: compact widths so five labelled slots never overflow a 360dp screen.
+    val compact = maxWidth < 370.dp
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Hubs.all.forEach { hub ->
             val selected = state.selectedHub == hub
             val showActions = selected && hub != Hubs.SETTINGS && DockGraph.canGoBack(current, hub)
-            // Capsule widens further when Home/Back appear so both keep 48dp targets and the
-            // page label is not crushed (mockup states A/C in android-glass-dock-mockups).
+            val mode = when {
+                showActions -> DockSlotMode.Actions
+                selected && hub != Hubs.SETTINGS -> DockSlotMode.Horizontal
+                anyActions -> DockSlotMode.IconOnly
+                else -> DockSlotMode.Vertical
+            }
+            // Capsule widens on selection (label moves in front of the icon) and further when
+            // Home/Back appear, so both actions keep 48dp targets and the page label survives.
+            // Widths must let five slots fit a 360dp screen in every mode: home state
+            // compact 108 + 4*46 + chrome = 312dp; actions 156 + 4*40 + chrome = 336dp.
             val width by animateDpAsState(
-                targetValue = when {
-                    showActions -> 184.dp
-                    selected && hub != Hubs.SETTINGS -> 148.dp
-                    else -> 48.dp
+                targetValue = when (mode) {
+                    DockSlotMode.Actions -> if (compact) 156.dp else 160.dp
+                    DockSlotMode.Horizontal -> if (compact) 108.dp else 116.dp
+                    DockSlotMode.IconOnly -> if (compact) 40.dp else 44.dp
+                    DockSlotMode.Vertical -> if (compact) 46.dp else 52.dp
                 },
                 animationSpec = motionSpec(reduceMotion),
                 label = "dock-width",
             )
             val colors = LocalAppColors.current
-            // Capsule content sits on refracting puck tint: onSurface, not accent, so contrast
-            // does not depend on whatever scrolls behind the dock.
-            val capsuleColor = MaterialTheme.colorScheme.onSurface
-            val idleColor = MaterialTheme.colorScheme.onSurfaceVariant
             Pressable(
                 onClick = { onHubTap(hub) },
-                modifier = Modifier.width(width).height(48.dp),
+                modifier = Modifier.width(width).height(56.dp),
             ) {
                 if (selected && hub != Hubs.SETTINGS) {
                     GlassPuck(backdrop = backdrop, modifier = Modifier.fillMaxSize()) {}
                 }
-                if (selected && hub != Hubs.SETTINGS) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (showActions) {
+                AnimatedContent(
+                    targetState = mode,
+                    transitionSpec = {
+                        (fadeIn(motionSpec(reduceMotion)) +
+                            slideInHorizontally(motionSpec(reduceMotion)) { it / 2 }) togetherWith
+                            (fadeOut(motionSpec(reduceMotion)) +
+                                slideOutHorizontally(motionSpec(reduceMotion)) { -it / 2 }) using
+                            SizeTransform(clip = false)
+                    },
+                    label = "dock-slot-content",
+                ) { slotMode ->
+                    when (slotMode) {
+                        DockSlotMode.Actions -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             IconButton(onClick = onHome, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Filled.Home, contentDescription = "Module home", tint = capsuleColor)
                             }
@@ -223,32 +261,63 @@ private fun MorphingDock(
                                     tint = capsuleColor,
                                 )
                             }
+                            Text(
+                                DockGraph.pageLabel(current) ?: DockGraph.label(hub),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = capsuleColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        Text(
-                            DockGraph.pageLabel(current) ?: DockGraph.label(hub),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = capsuleColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        DockSlotMode.Horizontal -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                hubIcon(hub),
+                                contentDescription = DockGraph.label(hub),
+                                tint = capsuleColor,
+                                modifier = Modifier.size(24.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                DockGraph.label(hub),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = capsuleColor,
+                                maxLines = 1,
+                            )
+                        }
+                        DockSlotMode.IconOnly -> Icon(
+                            hubIcon(hub),
+                            contentDescription = DockGraph.label(hub),
+                            tint = idleColor,
+                            modifier = Modifier.size(24.dp),
                         )
+                        DockSlotMode.Vertical -> {
+                            val tint = if (selected) colors.accentStrong else idleColor
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    hubIcon(hub),
+                                    contentDescription = DockGraph.label(hub),
+                                    tint = tint,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    DockGraph.label(hub),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = tint,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
-                } else if (selected) {
-                    // Settings: plain slot, no puck. Selected is told by the accent icon plus
-                    // a dot underneath — never colour alone.
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(hubIcon(hub), contentDescription = DockGraph.label(hub), tint = colors.accentStrong)
-                        Box(
-                            Modifier
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(colors.accent),
-                        )
-                    }
-                } else {
-                    Icon(hubIcon(hub), contentDescription = DockGraph.label(hub), tint = idleColor)
                 }
             }
         }
+    }
     }
 }
 
