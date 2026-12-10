@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -89,11 +91,10 @@ private fun SettleUp(suggestions: List<SimplifiedDebt>, memberNames: Map<String,
 fun GroupsScreen(viewModel: GroupsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.load() }
+    val listState = rememberLazyListState()
+    RegisterScrollChrome(listState)
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            Text("Groups", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
-        }
         Text(
             "Group nets and settle-up suggestions. Invite/join is deferred to a later slice.",
             style = MaterialTheme.typography.labelSmall,
@@ -117,7 +118,7 @@ fun GroupsScreen(viewModel: GroupsViewModel, modifier: Modifier = Modifier) {
                     Spacer(Modifier.height(8.dp))
                     SettleUp(group.suggestions, state.memberNames)
                 }
-                LazyColumn(Modifier.fillMaxSize().weight(1f)) {
+                LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
                     items(state.groups, key = { it.id }) { group ->
                         GroupCard(group, group.id == state.selectedId) { viewModel.select(group.id) }
                     }

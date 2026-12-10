@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -143,12 +145,14 @@ private fun MappingStep(state: ImportScreenState, viewModel: ImportViewModel) {
 @Composable
 private fun ColumnScope.ReviewStep(state: ImportScreenState, viewModel: ImportViewModel) {
     val csv = state.csv ?: return
+    val listState = rememberLazyListState()
+    RegisterScrollChrome(listState)
     EZField(
         if (state.source == "ledger") "Existing contact name" else "Destination account ID",
         state.accountId,
         viewModel::onAccountId,
     )
-    LazyColumn(Modifier.fillMaxSize().weight(1f)) {
+    LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
         itemsIndexed(csv.rows) { index, row ->
             EZCard {
                 Row(Modifier.fillMaxWidth()) {
@@ -169,7 +173,6 @@ private fun ColumnScope.ReviewStep(state: ImportScreenState, viewModel: ImportVi
 fun ImportScreen(viewModel: ImportViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Import", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
         SourcePicker(state, viewModel)
         StepIndicator(state)
 

@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.ezfinance.app.ui.common.EZSegmentedSelector
+import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -30,7 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.ezfinance.app.ui.common.EZButton
-import com.ezfinance.app.ui.common.EZCard
+import com.ezfinance.app.ui.common.GlassCard
 import com.ezfinance.app.ui.common.EZField
 import com.ezfinance.app.ui.theme.Palette
 import com.ezfinance.app.ui.theme.PaletteTokens
@@ -52,17 +54,17 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
+    val listState = rememberLazyListState()
+    RegisterScrollChrome(listState)
 
     LazyColumn(
         modifier.fillMaxSize().padding(16.dp),
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Text("Settings", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
-        }
 
         item {
-            EZCard {
+            GlassCard {
                 Text("Appearance", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -95,15 +97,12 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThemeMode.entries.forEach { mode ->
-                        FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
-                            selected = state.theme.mode == mode,
-                            onClick = { viewModel.setMode(mode) },
-                            label = { Text(mode.name.lowercase().replaceFirstChar { it.uppercase() }) },
-                        )
-                    }
-                }
+                EZSegmentedSelector(
+                    options = ThemeMode.entries,
+                    selected = state.theme.mode,
+                    onSelect = viewModel::setMode,
+                    label = { mode -> mode.name.lowercase().replaceFirstChar { it.uppercase() } },
+                )
                 Spacer(Modifier.height(8.dp))
                 ToggleRow("AMOLED (dark only)", state.theme.amoled) { viewModel.setAmoled(it) }
                 ToggleRow("Reduce motion", state.theme.reduceMotion) { viewModel.setReduceMotion(it) }
@@ -112,7 +111,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
         }
 
         item {
-            EZCard {
+            GlassCard {
                 Text("Notifications", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(8.dp))
                 ToggleRow("Expenses", state.notifications.expenses) { viewModel.setNotification("expenses", it) }
@@ -124,7 +123,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
         }
 
         item {
-            EZCard {
+            GlassCard {
                 Text("Security", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(8.dp))
                 EZField("Current password", state.currentPassword, viewModel::onCurrentPasswordChange, password = true)
@@ -137,6 +136,20 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
                     Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                 }
                 EZButton("Change password", viewModel::changePassword, enabled = !state.isSaving)
+            }
+        }
+
+        item {
+            GlassCard {
+                Text("Munim (BYOK AI)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Munim is the optional AI assistant. It stays off until you enable it and add your own provider key; the assistant engine arrives in a later phase. Your key will be stored only on this device.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                ToggleRow("Enable Munim", state.theme.munimEnabled) { viewModel.setMunimEnabled(it) }
             }
         }
 

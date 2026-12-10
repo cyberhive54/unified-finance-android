@@ -6,25 +6,26 @@ object Hubs {
     const val FINANCE = "finance"
     const val LEDGER = "ledger"
     const val SPLITEE = "splitee"
-    const val SETTINGS = "settings"
-    val all = listOf(DASHBOARD, FINANCE, LEDGER, SPLITEE, SETTINGS)
+    const val INBOX = "inbox"
+    val all = listOf(DASHBOARD, FINANCE, LEDGER, SPLITEE, INBOX)
 }
 
 data class HubPage(val label: String, val route: String)
 
-data class DockUiState(
-    val selectedHub: String? = null,
-    val panelOpen: Boolean = false,
-)
-
-/** Pure navigation graph for the hybrid dock; no Compose dependency. */
+/**
+ * Fixed-slot dock graph (2026-12-11 plan, supersedes the morphing dock).
+ * Five labelled slots, no expansion: tapping a hub navigates to its root page,
+ * and the selector bar under the header lists the hub's pages. Settings lives
+ * behind the header gear; Import/Export stay utility routes from Reports.
+ * Pure helpers, no Compose dependency — JVM-testable.
+ */
 object DockGraph {
     val labels = mapOf(
         Hubs.DASHBOARD to "Dashboard",
         Hubs.FINANCE to "Finance",
         Hubs.LEDGER to "Ledger",
         Hubs.SPLITEE to "Splitee",
-        Hubs.SETTINGS to "Settings",
+        Hubs.INBOX to "Inbox",
     )
 
     val roots = mapOf(
@@ -32,7 +33,7 @@ object DockGraph {
         Hubs.FINANCE to Routes.TRANSACTIONS,
         Hubs.LEDGER to Routes.LEDGER,
         Hubs.SPLITEE to Routes.GROUPS,
-        Hubs.SETTINGS to Routes.SETTINGS,
+        Hubs.INBOX to Routes.INBOX,
     )
 
     val pages: Map<String, List<HubPage>> = mapOf(
@@ -40,43 +41,34 @@ object DockGraph {
             HubPage("Overview", Routes.OVERVIEW),
             HubPage("Analytics", Routes.ANALYTICS),
             HubPage("Reports", Routes.REPORTS),
+            HubPage("History", Routes.HISTORY),
         ),
         Hubs.FINANCE to listOf(
             HubPage("Transactions", Routes.TRANSACTIONS),
             HubPage("Accounts", Routes.ACCOUNTS),
             HubPage("Budget", Routes.BUDGET),
             HubPage("Goals", Routes.GOALS),
-            HubPage("Import CSV", Routes.IMPORT),
-            HubPage("Export ZIP", Routes.EXPORT),
         ),
         Hubs.LEDGER to listOf(
             HubPage("Ledger", Routes.LEDGER),
             HubPage("Contacts", Routes.CONTACTS),
             HubPage("Bills", Routes.BILLS),
-            HubPage("Import CSV", Routes.IMPORT),
         ),
-        Hubs.SPLITEE to listOf(HubPage("Groups", Routes.GROUPS)),
-        Hubs.SETTINGS to emptyList(),
+        Hubs.SPLITEE to listOf(
+            HubPage("Groups", Routes.GROUPS),
+            HubPage("Activity", Routes.SPLITEE_ACTIVITY),
+        ),
+        Hubs.INBOX to listOf(HubPage("Inbox", Routes.INBOX)),
     )
 
     fun label(hub: String): String = labels[hub].orEmpty()
 
     fun root(hub: String): String = roots[hub] ?: Routes.OVERVIEW
 
-    /** Utility routes appear in more than one hub, so they do not identify a hub. */
-    fun hubFor(route: String): String? = pages.entries.filter { (_, entries) ->
+    /** Null for non-hub routes (Settings, Notifications, Import, Export). */
+    fun hubFor(route: String): String? = pages.entries.firstOrNull { (_, entries) ->
         entries.any { it.route == route }
-    }.singleOrNull()?.key
+    }?.key
 
     fun pageLabel(route: String): String? = pages.values.flatten().firstOrNull { it.route == route }?.label
-
-    fun canGoBack(route: String, hub: String): Boolean = route != root(hub)
-}
-
-/** First tap selects/stretches, second tap toggles the panel; Settings never stretches. */
-fun dockTap(state: DockUiState, hub: String): DockUiState = when {
-    hub == Hubs.SETTINGS -> DockUiState(Hubs.SETTINGS, false)
-    state.selectedHub == hub && state.panelOpen -> state.copy(panelOpen = false)
-    state.selectedHub == hub -> state.copy(panelOpen = true)
-    else -> DockUiState(hub, false)
 }

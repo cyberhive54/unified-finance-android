@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -143,14 +145,10 @@ fun OverviewScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.load() }
+    val listState = rememberLazyListState()
+    RegisterScrollChrome(listState)
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            Text("Overview", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
-            TextButton(onClick = { onNavigate(com.ezfinance.app.ui.navigation.Routes.TRANSACTIONS) }) {
-                Text("Add transaction")
-            }
-        }
 
         when {
             state.isLoading -> EZSkeleton(rows = 4)
@@ -158,7 +156,7 @@ fun OverviewScreen(
             state.snapshot == null -> Text("Nothing to show yet.", style = MaterialTheme.typography.bodyMedium)
             else -> {
                 val snapshot = state.snapshot!!
-                LazyColumn(Modifier.fillMaxSize().weight(1f)) {
+                LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
                     item { Kpis(snapshot, onNavigate) }
                     item {
                         ProgressCard(

@@ -12,10 +12,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.ezfinance.app.ui.common.EZPillRow
+import com.ezfinance.app.ui.common.EZSegmentedSelector
+import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -35,7 +38,8 @@ import com.ezfinance.app.data.repository.BudgetItem
 import com.ezfinance.app.data.repository.BudgetSnapshot
 import com.ezfinance.app.data.repository.groupBudgets
 import com.ezfinance.app.ui.common.EZButton
-import com.ezfinance.app.ui.common.EZCard
+import com.ezfinance.app.ui.common.GlassCard
+import com.ezfinance.app.ui.common.GlassSummaryCard
 import com.ezfinance.app.ui.common.EZErrorState
 import com.ezfinance.app.ui.common.EZField
 import com.ezfinance.app.ui.common.EZSkeleton
@@ -61,7 +65,7 @@ private fun periodLabel(period: String): String = when (period) {
 
 @Composable
 private fun KpiBand(kpis: BudgetKpis) {
-    EZCard {
+    GlassSummaryCard {
         Text("This period", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -95,7 +99,7 @@ private fun KpiBand(kpis: BudgetKpis) {
 @Composable
 private fun BudgetRow(item: BudgetItem, onClick: () -> Unit) {
     Pressable(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        EZCard {
+        GlassCard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     item.budget.name,
@@ -152,18 +156,12 @@ private fun BudgetFormDrawer(state: BudgetUiState, viewModel: BudgetViewModel) {
         EZField("Amount", state.amount, viewModel::onAmount, error = state.formError)
         EZField("Currency", state.currency, viewModel::onCurrency)
         Text("Period", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf("weekly", "monthly", "yearly", "custom").forEach { value ->
-                FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
-                    selected = state.period == value,
-                    onClick = { viewModel.onPeriod(value) },
-                    label = { Text(periodLabel(value)) },
-                )
-            }
-        }
+        EZPillRow(
+            options = listOf("weekly", "monthly", "yearly", "custom"),
+            selected = state.period,
+            onSelect = viewModel::onPeriod,
+            label = { periodLabel(it) },
+        )
         if (state.period == "custom") {
             EZField("Start date (YYYY-MM-DD)", state.startDate, viewModel::onStartDate)
             EZField("End date (YYYY-MM-DD)", state.endDate, viewModel::onEndDate)
@@ -238,7 +236,7 @@ private fun BudgetHistoryDrawer(item: BudgetItem, logs: List<BudgetLogRow>, onCl
             Text("No history yet.", style = MaterialTheme.typography.bodyMedium)
         } else {
             logs.forEach { log ->
-                EZCard {
+                GlassCard {
                     Text(log.action.replace("_", " "), style = MaterialTheme.typography.titleSmall)
                     log.amount?.let { Text(money(item.budget.currency, it), style = MaterialTheme.typography.labelMedium) }
                     if (log.createdAt.isNotBlank()) {
@@ -268,7 +266,7 @@ private fun BudgetRolloverDrawer(
         EZField("Rollover amount", state.rolloverAmount, viewModel::onRolloverAmount)
         val preview = state.rolloverPreview
         if (preview != null) {
-            EZCard {
+            GlassCard {
                 Text("Preview", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Next amount ${money(item.budget.currency, preview.amount)}",
@@ -307,6 +305,8 @@ private fun BudgetLists(
     viewModel: BudgetViewModel,
     modifier: Modifier = Modifier,
 ) {
+    val listState = rememberLazyListState()
+    RegisterScrollChrome(listState, fabLabel = "+ New budget", fabAction = { viewModel.openCreate() })
     val items = itemsForTab(snapshot, state.tab)
     if (items.isEmpty()) {
         Text(
@@ -321,7 +321,7 @@ private fun BudgetLists(
         EZButton("Create a budget", viewModel::openCreate)
         return
     }
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(modifier, state = listState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (state.tab == BudgetTab.ACTIVE.key) {
             groupBudgets(items).forEach { group ->
                 item {
@@ -389,15 +389,6 @@ fun BudgetScreen(viewModel: BudgetViewModel, modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { viewModel.load() }
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Budget",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = viewModel::openCreate) { Text("New budget") }
-        }
 
         when {
             state.isLoading -> EZSkeleton(rows = 5)
@@ -409,22 +400,17 @@ fun BudgetScreen(viewModel: BudgetViewModel, modifier: Modifier = Modifier) {
             else -> {
                 val snapshot = state.snapshot!!
                 KpiBand(budgetKpis(snapshot))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BudgetTab.entries.forEach { tab ->
-                        FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
-                            selected = state.tab == tab.key,
-                            onClick = { viewModel.selectTab(tab.key) },
-                            label = {
-                                Text(
-                                    when (tab) {
-                                        BudgetTab.ACTIVE -> "Active"
-                                        BudgetTab.HISTORY -> "History"
-                                    },
-                                )
-                            },
-                        )
-                    }
-                }
+                EZSegmentedSelector(
+                    options = BudgetTab.entries,
+                    selected = BudgetTab.entries.firstOrNull { it.key == state.tab } ?: BudgetTab.ACTIVE,
+                    onSelect = { viewModel.selectTab(it.key) },
+                    label = { tab ->
+                        when (tab) {
+                            BudgetTab.ACTIVE -> "Active"
+                            BudgetTab.HISTORY -> "History"
+                        }
+                    },
+                )
                 BudgetLists(state, snapshot, viewModel, Modifier.fillMaxSize().weight(1f))
             }
         }

@@ -64,7 +64,6 @@ fun ExportScreen(viewModel: ExportViewModel) {
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Export ZIP", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
         EZCard {
             Text(
                 "Writes personal.csv, ledger.csv, groups.csv and snapshot.json from your unified data.",

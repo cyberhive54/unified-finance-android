@@ -1,5 +1,12 @@
 # Hybrid Module Dock — design spec (discussion approved 2026-11-29)
 
+> **SUPERSEDED 2026-12-11** by `~/.opencode/plan/android-dock-header-inbox-munim-plan.md`
+> (discussion-locked): fixed 5-slot labelled dock (Dashboard · Finance · Ledger ·
+> Splitee · Inbox, no morph/panel/Home-Back), floating header row + sticky selector
+> bar, separate Munim pill, Inbox (SMS auto-capture). The BeatWave puck *material*
+> recipe below is retained; the morph *behaviour* is not. This document is kept as
+> history — do not implement from it.
+
 Status: **implemented 2026-11-29** (automated gate passed; five-theme human smoke pending). This document records the approved concept for the Android navigation redesign. It supersedes the slice-2 Task 0a decision "sixth bottom-bar Menu item opens a modal sheet of seven tiles".
 
 Implementation: `ui/navigation/DockState.kt` (pure graph + tap state machine), `ui/navigation/AppNavHost.kt` (`MorphingDock` + `ModulePanel`), `ui/feature/export/ExportScreen.kt` (Export ZIP utility route). Gate: 152 unit tests pass, `lintDebug` 0 errors.
@@ -9,9 +16,18 @@ Implementation: `ui/navigation/DockState.kt` (pure graph + tap state machine), `
 The user approved Kyant0/AndroidLiquidGlass as the **single glass foundation for the whole app**, not just the dock. The library was already present (`io.github.kyant0:backdrop`) and is upgraded to stable **2.0.1** (Apache-2.0). Alternatives were evaluated and rejected: KMPLiquidGlass is alpha and built on an older Compose/Kotlin stack; QmDeve and QWEA0 are View-system libraries with JitPack/NDK; BeatWave is GPL-3.0 and may be studied but not copied.
 
 Phased rollout:
-1. Floating `Capsule()` dock with a refracting `GlassPuck` (vibrancy/blur/lens with chromatic aberration, highlight, outer and inner shadow) and a subtle ambient ground so refraction is actually visible over our mostly flat pages. Reduced-motion/reduced-transparency fallbacks preserved.
-2. Shared glass component wrappers — `GlassCard`, `GlassButton`, `GlassPill`, `GlassSheet`, `GlassDialog`, `GlassField` — built on one backdrop host and material presets.
-3. Migrate every screen surface to the wrappers, module by module, with contrast checks and screenshots.
+1. Floating `Capsule()` dock with a refracting `GlassPuck` (vibrancy/blur/lens with chromatic aberration, highlight, outer and inner shadow) and a subtle ambient ground so refraction is actually visible over our mostly flat pages. Reduced-motion/reduced-transparency fallbacks preserved. **Done.**
+2. Shared glass component wrappers — `GlassCard`, `GlassButton`, `GlassPill`, `GlassSheet`, `GlassDialog`, `GlassField` (+ `GlassSummaryCard`, `GlassRow`) — built on one backdrop host and material presets. **In progress: `ui/common/GlassWrappers.kt` exists and compiles.**
+3. Migrate every screen surface to the wrappers, module by module, with contrast checks and screenshots. **Pilot done: Settings and Budget.**
+
+**Material policy (decided during phase 2, important for phase 3):** refraction costs a GPU shader per
+surface, and every list screen is a `LazyColumn`. So chrome, sheets, dialogs and **one summary card per
+page** refract; cards inside scrolling lists, fields and buttons are **solid `surface` with a rim**, which
+reads as material at zero per-row cost and keeps text at full contrast. The web app uses the same split.
+
+**Cost note:** lint and unit tests need a smaller Gradle heap on this machine. `gradle.properties` is
+capped at 512 MB; lint additionally needed `-Xmx640m` via `ORG_GRADLE_PROJECT_org_gradle_jvmargs` and
+`--no-daemon` to avoid a JVM crash when free RAM dipped below ~1.4 GB.
 
 No new dependency family is introduced; only the existing Kyant artifact version changes. No APK is built by an agent — the user authorises each build.
 

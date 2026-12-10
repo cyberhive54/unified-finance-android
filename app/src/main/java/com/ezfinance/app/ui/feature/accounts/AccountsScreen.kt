@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -73,12 +75,10 @@ private fun CreateAccountForm(state: AccountsUiState, viewModel: AccountsViewMod
 fun AccountsScreen(viewModel: AccountsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.load() }
+    val listState = rememberLazyListState()
+    RegisterScrollChrome(listState, fabLabel = "+ Add account", fabAction = { viewModel.openCreate() })
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            Text("Accounts", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
-            TextButton(onClick = viewModel::openCreate) { Text("Add") }
-        }
 
         when {
             state.isLoading -> EZSkeleton(rows = 4)
@@ -87,7 +87,7 @@ fun AccountsScreen(viewModel: AccountsViewModel, modifier: Modifier = Modifier) 
                 Text("No accounts yet.", style = MaterialTheme.typography.bodyMedium)
                 EZButton("Add your first account", viewModel::openCreate)
             }
-            else -> LazyColumn(Modifier.fillMaxSize().weight(1f)) {
+            else -> LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
                 items(state.accounts, key = { it.id }) { account -> AccountCard(account) }
             }
         }

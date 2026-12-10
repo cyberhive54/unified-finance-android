@@ -1,7 +1,6 @@
 package com.ezfinance.app.ui.navigation
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,60 +8,72 @@ import org.junit.Test
 class DockStateTest {
 
     @Test
-    fun `five hubs own the agreed pages and module roots`() {
-        assertEquals(Hubs.all, listOf("dashboard", "finance", "ledger", "splitee", "settings"))
+    fun `five fixed dock slots in locked order`() {
+        assertEquals(Hubs.all, listOf("dashboard", "finance", "ledger", "splitee", "inbox"))
         assertEquals(Routes.OVERVIEW, DockGraph.root(Hubs.DASHBOARD))
         assertEquals(Routes.TRANSACTIONS, DockGraph.root(Hubs.FINANCE))
         assertEquals(Routes.LEDGER, DockGraph.root(Hubs.LEDGER))
         assertEquals(Routes.GROUPS, DockGraph.root(Hubs.SPLITEE))
-        assertTrue(DockGraph.pages[Hubs.SETTINGS]!!.isEmpty())
+        assertEquals(Routes.INBOX, DockGraph.root(Hubs.INBOX))
+    }
+
+    @Test
+    fun `selector pages per hub match the locked map`() {
         assertEquals(
-            listOf("Transactions", "Accounts", "Budget", "Goals", "Import CSV", "Export ZIP"),
+            listOf("Overview", "Analytics", "Reports", "History"),
+            DockGraph.pages[Hubs.DASHBOARD]!!.map { it.label },
+        )
+        assertEquals(
+            listOf("Transactions", "Accounts", "Budget", "Goals"),
             DockGraph.pages[Hubs.FINANCE]!!.map { it.label },
         )
-        assertTrue(DockGraph.pages[Hubs.LEDGER]!!.any { it.route == Routes.BILLS })
+        assertEquals(
+            listOf("Ledger", "Contacts", "Bills"),
+            DockGraph.pages[Hubs.LEDGER]!!.map { it.label },
+        )
+        assertEquals(
+            listOf("Groups", "Activity"),
+            DockGraph.pages[Hubs.SPLITEE]!!.map { it.label },
+        )
+        assertEquals(listOf("Inbox"), DockGraph.pages[Hubs.INBOX]!!.map { it.label })
     }
 
     @Test
-    fun `every module route maps back to exactly one hub`() {
-        Hubs.all.filter { it != Hubs.SETTINGS }.forEach { hub ->
-            DockGraph.pages[hub]!!.forEach { page ->
-                // Utility routes are intentionally shared between hubs.
-                if (page.route == Routes.IMPORT) return@forEach
-                assertEquals(hub, DockGraph.hubFor(page.route))
-            }
+    fun `utility routes are in no hub page list`() {
+        val allPages = DockGraph.pages.values.flatten().map { it.route }
+        assertTrue(Routes.IMPORT !in allPages)
+        assertTrue(Routes.EXPORT !in allPages)
+        assertTrue(allPages.none { it == Routes.SETTINGS })
+        assertTrue(allPages.none { it == Routes.NOTIFICATIONS })
+    }
+
+    @Test
+    fun `every hub page maps back to exactly one hub`() {
+        DockGraph.pages.forEach { (hub, pages) ->
+            pages.forEach { page -> assertEquals(hub, DockGraph.hubFor(page.route)) }
         }
         assertEquals(Hubs.FINANCE, DockGraph.hubFor(Routes.BUDGET))
-        assertEquals(Hubs.DASHBOARD, DockGraph.hubFor(Routes.REPORTS))
-        assertEquals(Hubs.SPLITEE, DockGraph.hubFor(Routes.GROUPS))
+        assertEquals(Hubs.DASHBOARD, DockGraph.hubFor(Routes.HISTORY))
+        assertEquals(Hubs.SPLITEE, DockGraph.hubFor(Routes.SPLITEE_ACTIVITY))
+        assertEquals(Hubs.INBOX, DockGraph.hubFor(Routes.INBOX))
         assertNull(DockGraph.hubFor(Routes.SETTINGS))
+        assertNull(DockGraph.hubFor(Routes.NOTIFICATIONS))
         assertNull(DockGraph.hubFor(Routes.IMPORT))
+        assertNull(DockGraph.hubFor(Routes.EXPORT))
     }
 
     @Test
-    fun `page labels and back eligibility follow the module root`() {
+    fun `page labels and hub labels`() {
         assertEquals("Budget", DockGraph.pageLabel(Routes.BUDGET))
         assertEquals("Dashboard", DockGraph.label(Hubs.DASHBOARD))
-        assertFalse(DockGraph.canGoBack(Routes.TRANSACTIONS, Hubs.FINANCE))
-        assertTrue(DockGraph.canGoBack(Routes.BUDGET, Hubs.FINANCE))
-        assertTrue(DockGraph.canGoBack(Routes.REPORTS, Hubs.DASHBOARD))
+        assertEquals("Inbox", DockGraph.label(Hubs.INBOX))
+        assertNull(DockGraph.pageLabel(Routes.SETTINGS))
     }
 
     @Test
-    fun `tap state machine stretches then toggles the panel`() {
-        val collapsed = DockUiState()
-        val stretched = dockTap(collapsed, Hubs.FINANCE)
-        assertEquals(Hubs.FINANCE, stretched.selectedHub)
-        assertFalse(stretched.panelOpen)
-
-        val open = dockTap(stretched, Hubs.FINANCE)
-        assertTrue(open.panelOpen)
-        assertFalse(dockTap(open, Hubs.FINANCE).panelOpen)
-
-        val switched = dockTap(open, Hubs.LEDGER)
-        assertEquals(Hubs.LEDGER, switched.selectedHub)
-        assertFalse(switched.panelOpen)
-
-        assertEquals(DockUiState(Hubs.SETTINGS), dockTap(switched, Hubs.SETTINGS))
+    fun `hub roots are the first selector page`() {
+        Hubs.all.forEach { hub ->
+            assertEquals(DockGraph.pages[hub]!!.first().route, DockGraph.root(hub))
+        }
     }
 }

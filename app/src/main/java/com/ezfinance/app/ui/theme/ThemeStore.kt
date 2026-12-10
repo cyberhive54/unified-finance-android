@@ -21,6 +21,8 @@ data class ThemePreferences(
     val amoled: Boolean = false,
     val reduceMotion: Boolean = false,
     val reduceTransparency: Boolean = false,
+    /** Munim kill switch (Phase 1 skeleton; BYOK engine is Phase 5). Off by default. */
+    val munimEnabled: Boolean = false,
 )
 
 /** Pure resolution helpers: no Android types, so they are JVM-unit-testable. */
@@ -51,6 +53,7 @@ private object Keys {
     val AMOLED = booleanPreferencesKey("amoled")
     val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
     val REDUCE_TRANSPARENCY = booleanPreferencesKey("reduce_transparency")
+    val MUNIM_ENABLED = booleanPreferencesKey("munim_enabled")
 }
 
 /** Single owner of persisted theme state; no second state container. */
@@ -63,6 +66,7 @@ class ThemeStore(private val context: Context) {
             amoled = prefs[Keys.AMOLED] ?: false,
             reduceMotion = prefs[Keys.REDUCE_MOTION] ?: false,
             reduceTransparency = prefs[Keys.REDUCE_TRANSPARENCY] ?: false,
+            munimEnabled = prefs[Keys.MUNIM_ENABLED] ?: false,
         )
     }
 
@@ -76,6 +80,10 @@ class ThemeStore(private val context: Context) {
 
     suspend fun setReduceTransparency(enabled: Boolean) = edit {
         it[Keys.REDUCE_TRANSPARENCY] = enabled
+    }
+
+    suspend fun setMunimEnabled(enabled: Boolean) = edit {
+        it[Keys.MUNIM_ENABLED] = enabled
     }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {

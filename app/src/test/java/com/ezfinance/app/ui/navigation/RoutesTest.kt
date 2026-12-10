@@ -8,14 +8,25 @@ import org.junit.Test
 class RoutesTest {
 
     @Test
-    fun `graph has five dock slots and seven hub-only module pages`() {
-        assertEquals(12, Routes.all.size)
+    fun `graph has five hub roots plus settings and notifications`() {
+        assertEquals(16, Routes.all.size)
         assertEquals(Routes.all.size, Routes.all.toSet().size)
         assertEquals(5, Routes.bottomTabs.size)
-        assertEquals(7, Routes.menuTabs.size)
-        assertTrue(Routes.bottomTabs.none { isMenuRoute(it) })
-        assertTrue(Routes.menuTabs.all { isMenuRoute(it) })
+        assertTrue(Routes.SETTINGS in Routes.all)
+        assertTrue(Routes.NOTIFICATIONS in Routes.all)
+        assertTrue(Routes.HISTORY in Routes.all)
+        assertTrue(Routes.SPLITEE_ACTIVITY in Routes.all)
+        assertTrue(Routes.INBOX in Routes.all)
         assertTrue(Routes.all.all { Routes.label(it).isNotBlank() })
+    }
+
+    @Test
+    fun `bottom tabs are the five hub roots`() {
+        assertEquals(
+            listOf(Routes.OVERVIEW, Routes.TRANSACTIONS, Routes.LEDGER, Routes.GROUPS, Routes.INBOX),
+            Routes.bottomTabs,
+        )
+        assertTrue(Routes.SETTINGS !in Routes.bottomTabs)
     }
 
     @Test
@@ -31,17 +42,14 @@ class RoutesTest {
         assertEquals(0, tabIndex("unknown"))
         assertEquals(Routes.OVERVIEW, routeAt(99))
         assertEquals(Routes.OVERVIEW, routeAt(-1))
-        assertFalse(isMenuRoute("unknown"))
     }
 
     @Test
-    fun `menu routes are reachable and follow one path`() {
-        Routes.menuTabs.forEach { route ->
-            assertEquals(route, singlePathNavigate(Routes.OVERVIEW, route))
-        }
-        assertEquals(Routes.OVERVIEW, singlePathNavigate(Routes.BUDGET, Routes.OVERVIEW))
-        assertEquals(Routes.ACCOUNTS, singlePathNavigate(Routes.ACCOUNTS, Routes.ACCOUNTS))
-        assertEquals(Routes.OVERVIEW, singlePathNavigate(Routes.OVERVIEW, "not-a-route"))
+    fun `labels for new routes`() {
+        assertEquals("Inbox", Routes.label(Routes.INBOX))
+        assertEquals("Notifications", Routes.label(Routes.NOTIFICATIONS))
+        assertEquals("History", Routes.label(Routes.HISTORY))
+        assertEquals("Activity", Routes.label(Routes.SPLITEE_ACTIVITY))
     }
 
     @Test
@@ -49,8 +57,15 @@ class RoutesTest {
         assertEquals("Import", Routes.label(Routes.IMPORT))
         assertEquals("Export", Routes.label(Routes.EXPORT))
         assertFalse(Routes.IMPORT in Routes.all)
-        assertFalse(isMenuRoute(Routes.IMPORT))
         assertEquals(Routes.OVERVIEW, singlePathNavigate(Routes.OVERVIEW, Routes.IMPORT))
+    }
+
+    @Test
+    fun `single path navigation stays inside the graph`() {
+        assertEquals(Routes.ACCOUNTS, singlePathNavigate(Routes.OVERVIEW, Routes.ACCOUNTS))
+        assertEquals(Routes.INBOX, singlePathNavigate(Routes.OVERVIEW, Routes.INBOX))
+        assertEquals(Routes.ACCOUNTS, singlePathNavigate(Routes.ACCOUNTS, Routes.ACCOUNTS))
+        assertEquals(Routes.BUDGET, singlePathNavigate(Routes.BUDGET, "not-a-route"))
     }
 
     @Test

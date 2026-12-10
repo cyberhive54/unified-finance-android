@@ -14,13 +14,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.ezfinance.app.ui.common.EZPillRow
+import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -191,14 +192,11 @@ fun ReportsScreen(
     }
     LaunchedEffect(Unit) { viewModel.load() }
 
+    val listState = rememberLazyListState()
+    RegisterScrollChrome(listState)
+
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(
-                "Reports",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = viewModel::toggleExport) { Text("Export") }
         }
 
@@ -219,15 +217,12 @@ fun ReportsScreen(
             TextButton(onClick = viewModel::load, modifier = Modifier.fillMaxWidth()) { Text("Apply range") }
         }
 
-        ScrollableTabRow(selectedTabIndex = ReportTabs.ALL.indexOf(state.tab).coerceAtLeast(0)) {
-            ReportTabs.ALL.forEach { tab ->
-                Tab(
-                    selected = state.tab == tab,
-                    onClick = { viewModel.selectTab(tab) },
-                    text = { Text(tabLabel(tab)) },
-                )
-            }
-        }
+        EZPillRow(
+            options = ReportTabs.ALL,
+            selected = state.tab,
+            onSelect = viewModel::selectTab,
+            label = { tabLabel(it) },
+        )
 
         when {
             state.isLoading -> EZSkeleton(rows = 4)
@@ -239,7 +234,7 @@ fun ReportsScreen(
             else -> {
                 SummaryBand(state)
                 if (state.snapshot!!.unconverted > 0) UnconvertedBanner(state.snapshot!!.unconverted)
-                LazyColumn(Modifier.fillMaxSize().weight(1f)) {
+                LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
                     when (state.tab) {
                         ReportTabs.COMBINED -> item { CombinedRows(state, onNavigate) }
                         ReportTabs.PERSONAL -> items(state.snapshot!!.personal.items, key = { it.row.id }) { item ->

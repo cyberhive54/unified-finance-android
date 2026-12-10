@@ -86,6 +86,7 @@ class SettingsRepository(
     suspend fun setAmoled(enabled: Boolean) = themeStore.setAmoled(enabled)
     suspend fun setReduceMotion(enabled: Boolean) = themeStore.setReduceMotion(enabled)
     suspend fun setReduceTransparency(enabled: Boolean) = themeStore.setReduceTransparency(enabled)
+    suspend fun setMunimEnabled(enabled: Boolean) = themeStore.setMunimEnabled(enabled)
 
     suspend fun setNotification(category: String, enabled: Boolean) {
         val key = when (category) {

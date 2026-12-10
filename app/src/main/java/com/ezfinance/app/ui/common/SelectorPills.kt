@@ -149,6 +149,7 @@ fun <T> EZPillRow(
     label: (T) -> String,
     modifier: Modifier = Modifier,
     enabledFor: (T) -> Boolean = { true },
+    badgeFor: (T) -> Int? = { null },
 ) {
     Row(
         modifier.horizontalScroll(rememberScrollState()),
@@ -161,6 +162,7 @@ fun <T> EZPillRow(
                 selected = option == selected,
                 onClick = { onSelect(option) },
                 enabled = enabledFor(option),
+                badge = badgeFor(option),
                 modifier = Modifier.semantics { this.selected = option == selected },
             )
         }

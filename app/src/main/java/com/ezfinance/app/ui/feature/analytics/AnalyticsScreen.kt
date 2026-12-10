@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.ezfinance.app.ui.common.GlassPill
+import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -134,9 +136,10 @@ private fun TrendTable(result: AnalyticsResult) {
 fun AnalyticsScreen(viewModel: AnalyticsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.load() }
+    val listState = rememberLazyListState()
+    RegisterScrollChrome(listState)
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Analytics", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val monthOptions = (1..12).map { monthLabel(it) }
             val selectedMonth = monthLabel(state.month)
@@ -144,10 +147,10 @@ fun AnalyticsScreen(viewModel: AnalyticsViewModel, modifier: Modifier = Modifier
             Picker(selectedMonth, monthOptions) { index -> viewModel.selectMonth(index + 1) }
             Picker(state.year.toString(), years.map { it.toString() }) { index -> viewModel.selectYear(years[index]) }
         }
-        FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
+        GlassPill(
+            text = if (state.showTable) "Show charts" else "Show data table",
             selected = state.showTable,
             onClick = viewModel::toggleTable,
-            label = { Text(if (state.showTable) "Show charts" else "Show data table") },
         )
 
         when {
@@ -159,7 +162,7 @@ fun AnalyticsScreen(viewModel: AnalyticsViewModel, modifier: Modifier = Modifier
             }
             else -> {
                 val result = state.result!!
-                LazyColumn(Modifier.fillMaxSize().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { KpiBand(analyticsKpis(result)) }
                     item {
                         Text(

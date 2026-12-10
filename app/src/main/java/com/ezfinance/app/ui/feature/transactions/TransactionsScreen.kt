@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -108,12 +110,10 @@ private fun AddTransactionForm(state: TransactionsUiState, viewModel: Transactio
 fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.load() }
+    val listState = rememberLazyListState()
+    RegisterScrollChrome(listState, fabLabel = "+ Add transaction", fabAction = { viewModel.openAdd() })
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            Text("Transactions", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
-            TextButton(onClick = viewModel::openAdd) { Text("Add") }
-        }
 
         when {
             state.isLoading -> EZSkeleton(rows = 5)
@@ -127,7 +127,7 @@ fun TransactionsScreen(viewModel: TransactionsViewModel, modifier: Modifier = Mo
                 if (state.visibleItems.isEmpty()) {
                     Text("No transactions match these filters.", style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    LazyColumn(Modifier.fillMaxSize().weight(1f)) {
+                    LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
                         items(state.visibleItems, key = { it.id }) { item -> TransactionRow(item) }
                     }
                 }

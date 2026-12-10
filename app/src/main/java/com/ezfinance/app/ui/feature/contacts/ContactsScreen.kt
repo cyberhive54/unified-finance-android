@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.ezfinance.app.ui.common.EZSegmentedSelector
+import com.ezfinance.app.ui.common.GlassPill
+import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -23,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -154,11 +157,13 @@ private fun ContactForm(state: ContactsUiState, viewModel: ContactsViewModel) {
         )
         Spacer(Modifier.height(12.dp))
         EZField("Name", state.name, viewModel::onName, error = state.formError)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("customer" to "Customer", "supplier" to "Supplier", "other" to "Other").forEach { (value, label) ->
-                FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = state.type == value, onClick = { viewModel.onType(value) }, label = { Text(label) })
-            }
-        }
+        EZSegmentedSelector(
+            options = listOf("customer" to "Customer", "supplier" to "Supplier", "other" to "Other"),
+            selected = listOf("customer" to "Customer", "supplier" to "Supplier", "other" to "Other")
+                .firstOrNull { it.first == state.type } ?: ("customer" to "Customer"),
+            onSelect = { viewModel.onType(it.first) },
+            label = { it.second },
+        )
         EZField("Phone", state.phone, viewModel::onPhone)
         EZField("Email", state.email, viewModel::onEmail)
         EZField("Address", state.address, viewModel::onAddress)
@@ -197,10 +202,10 @@ private fun ContactDetail(state: ContactsUiState, id: String, viewModel: Contact
         }
         Spacer(Modifier.height(12.dp))
         Text("Six-month trend", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-        FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
+        GlassPill(
+            text = if (showTrendTable) "Show chart" else "Show data table",
             selected = showTrendTable,
             onClick = { showTrendTable = !showTrendTable },
-            label = { Text(if (showTrendTable) "Show chart" else "Show data table") },
         )
         val trend = contactTrend(state.entries, id, state.today)
         if (showTrendTable) {
@@ -264,22 +269,17 @@ fun ContactsScreen(viewModel: ContactsViewModel, modifier: Modifier = Modifier) 
     LaunchedEffect(Unit) { viewModel.load() }
     val results = remember(state.snapshot, state.query, state.sort) { viewModel.visibleContacts() }
 
+    val listState = rememberLazyListState()
+    RegisterScrollChrome(listState, fabLabel = "+ Add contact", fabAction = { viewModel.openCreate() })
+
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Contacts",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = viewModel::openCreate) { Text("Add") }
-        }
         EZField("Search", state.query, viewModel::onQuery)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ContactView.entries.forEach { view ->
-                FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = state.view == view.key, onClick = { viewModel.selectView(view.key) }, label = { Text(viewLabel(view.key)) })
-            }
-        }
+        EZSegmentedSelector(
+            options = ContactView.entries,
+            selected = ContactView.entries.firstOrNull { it.key == state.view } ?: ContactView.CARD,
+            onSelect = { viewModel.selectView(it.key) },
+            label = { viewLabel(it.key) },
+        )
         SortControl(state, viewModel)
 
         when {
@@ -306,14 +306,14 @@ fun ContactsScreen(viewModel: ContactsViewModel, modifier: Modifier = Modifier) 
                             }
                         }
                     }
-                    ContactView.LIST.key -> LazyColumn(Modifier.fillMaxSize().weight(1f)) {
+                    ContactView.LIST.key -> LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
                         items(results, key = { it.contact.id }) { scored ->
                             Pressable(onClick = { viewModel.openDetail(scored.contact.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                 HighlightedName(scored.contact.name, state.query)
                             }
                         }
                     }
-                    else -> LazyColumn(Modifier.fillMaxSize().weight(1f)) {
+                    else -> LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
                         items(results, key = { it.contact.id }) { scored ->
                             Pressable(onClick = { viewModel.openDetail(scored.contact.id) }) {
                                 EZCard {

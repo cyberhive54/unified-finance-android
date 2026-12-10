@@ -45,6 +45,7 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setAmoled(enabled: Boolean) = viewModelScope.launch { repository.setAmoled(enabled) }
     fun setReduceMotion(enabled: Boolean) = viewModelScope.launch { repository.setReduceMotion(enabled) }
     fun setReduceTransparency(enabled: Boolean) = viewModelScope.launch { repository.setReduceTransparency(enabled) }
+    fun setMunimEnabled(enabled: Boolean) = viewModelScope.launch { repository.setMunimEnabled(enabled) }
     fun setNotification(category: String, enabled: Boolean) = viewModelScope.launch {
         repository.setNotification(category, enabled)
     }

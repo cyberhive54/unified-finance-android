@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.ezfinance.app.ui.common.EZPillRow
+import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -63,39 +65,38 @@ private fun KpiBand(state: LedgerUiState) {
 @Composable
 private fun FilterBar(state: LedgerUiState, viewModel: LedgerViewModel) {
     EZField("Search", state.query, viewModel::onQuery)
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("all" to "All", "in" to "You Gave", "out" to "You Got").forEach { (value, label) ->
-            FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = state.type == value, onClick = { viewModel.onType(value) }, label = { Text(label) })
-        }
-    }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        DatePreset.entries.forEach { preset ->
-            FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
-                selected = state.preset == preset,
-                onClick = { viewModel.onPreset(preset) },
-                label = {
-                    Text(
-                        when (preset) {
-                            DatePreset.ALL -> "All"
-                            DatePreset.THIS_MONTH -> "This month"
-                            DatePreset.LAST_30_DAYS -> "30 days"
-                            DatePreset.LAST_90_DAYS -> "90 days"
-                            DatePreset.CUSTOM -> "Custom"
-                        },
-                    )
-                },
-            )
-        }
-    }
+    EZPillRow(
+        options = listOf("all" to "All", "in" to "You Gave", "out" to "You Got"),
+        selected = listOf("all" to "All", "in" to "You Gave", "out" to "You Got").firstOrNull { it.first == state.type }
+            ?: ("all" to "All"),
+        onSelect = { viewModel.onType(it.first) },
+        label = { it.second },
+    )
+    EZPillRow(
+        options = DatePreset.entries,
+        selected = state.preset,
+        onSelect = viewModel::onPreset,
+        label = { preset ->
+            when (preset) {
+                DatePreset.ALL -> "All"
+                DatePreset.THIS_MONTH -> "This month"
+                DatePreset.LAST_30_DAYS -> "30 days"
+                DatePreset.LAST_90_DAYS -> "90 days"
+                DatePreset.CUSTOM -> "Custom"
+            }
+        },
+    )
     if (state.preset == DatePreset.CUSTOM) {
         EZField("From (YYYY-MM-DD)", state.customFrom, viewModel::onCustomFrom)
         EZField("To (YYYY-MM-DD)", state.customTo, viewModel::onCustomTo)
     }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("recent" to "Recent", "highest" to "Highest", "least" to "Least").forEach { (value, label) ->
-            FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = state.sort == value, onClick = { viewModel.onSort(value) }, label = { Text(label) })
-        }
-    }
+    EZPillRow(
+        options = listOf("recent" to "Recent", "highest" to "Highest", "least" to "Least"),
+        selected = listOf("recent" to "Recent", "highest" to "Highest", "least" to "Least").firstOrNull { it.first == state.sort }
+            ?: ("recent" to "Recent"),
+        onSelect = { viewModel.onSort(it.first) },
+        label = { it.second },
+    )
     if (state.selected.isNotEmpty()) {
         EZButton("Delete selected (${state.selected.size})", viewModel::openBulkDelete)
     }
@@ -203,17 +204,12 @@ fun LedgerScreen(viewModel: LedgerViewModel, modifier: Modifier = Modifier) {
     val visible = visibleItems(state.snapshot, state, state.today)
     val page = pageOf(visible, state.page, state.pageSize)
 
+    val listState = rememberLazyListState()
+    // The FAB opens a new entry (direction defaults to You Gave; the entry
+    // drawer has the You Gave / You Got segmented selector).
+    RegisterScrollChrome(listState, fabLabel = "+ New entry", fabAction = { viewModel.quickAdd("in") })
+
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Ledger",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { viewModel.quickAdd("in") }) { Text("You Gave") }
-            TextButton(onClick = { viewModel.quickAdd("out") }) { Text("You Got") }
-        }
 
         when {
             state.isLoading -> EZSkeleton(rows = 5)
@@ -228,7 +224,7 @@ fun LedgerScreen(viewModel: LedgerViewModel, modifier: Modifier = Modifier) {
                 if (visible.isEmpty()) {
                     Text("No ledger entries match these filters.", style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    LazyColumn(Modifier.fillMaxSize().weight(1f)) {
+                    LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
                         items(page, key = { it.row.id }) { item ->
                             LedgerRow(
                                 item = item,

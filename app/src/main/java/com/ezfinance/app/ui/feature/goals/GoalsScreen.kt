@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.ezfinance.app.ui.common.EZSegmentedSelector
+import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -248,15 +250,13 @@ private fun GoalContributionDrawer(state: GoalsUiState, viewModel: GoalsViewMode
         Text("Contribution", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(12.dp))
         EZField("Amount", state.contributionAmount, viewModel::onContributionAmount, error = state.formError)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("add" to "Add", "deduct" to "Deduct").forEach { (value, label) ->
-                FilterChip(modifier = Modifier.heightIn(min = 48.dp), 
-                    selected = state.contributionMode == value,
-                    onClick = { viewModel.onContributionMode(value) },
-                    label = { Text(label) },
-                )
-            }
-        }
+        EZSegmentedSelector(
+            options = listOf("add" to "Add", "deduct" to "Deduct"),
+            selected = listOf("add" to "Add", "deduct" to "Deduct").firstOrNull { it.first == state.contributionMode }
+                ?: ("add" to "Add"),
+            onSelect = { viewModel.onContributionMode(it.first) },
+            label = { it.second },
+        )
         EZField("Linked entry ID (optional)", state.linkedEntryId, viewModel::onLinkedEntryId)
         EZField("Entry date (YYYY-MM-DD, optional)", state.linkedDate, viewModel::onLinkedDate)
         state.formError?.let {
@@ -360,17 +360,10 @@ private fun GoalDrawerSheet(state: GoalsUiState, snapshot: GoalsSnapshot, viewMo
 fun GoalsScreen(viewModel: GoalsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.load() }
+    val listState = rememberLazyListState()
+    RegisterScrollChrome(listState, fabLabel = "+ New goal", fabAction = { viewModel.openCreate() })
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Goals",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = viewModel::openCreate) { Text("New goal") }
-        }
 
         when {
             state.isLoading -> EZSkeleton(rows = 5)
@@ -394,7 +387,7 @@ fun GoalsScreen(viewModel: GoalsViewModel, modifier: Modifier = Modifier) {
                     )
                     EZButton("Create a goal", viewModel::openCreate)
                 } else {
-                    LazyColumn(Modifier.fillMaxSize().weight(1f)) {
+                    LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
                         listOf(GoalSection.ACTIVE, GoalSection.COMPLETED, GoalSection.ARCHIVED).forEach { section ->
                             val entries = sections[section].orEmpty()
                             if (entries.isNotEmpty()) {

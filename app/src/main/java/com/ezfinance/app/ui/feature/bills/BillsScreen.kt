@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -194,17 +196,10 @@ private fun BillDrawerSheet(state: BillsUiState, viewModel: BillsViewModel) {
 fun BillsScreen(viewModel: BillsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.load() }
+    val listState = rememberLazyListState()
+    RegisterScrollChrome(listState, fabLabel = "+ Add bill", fabAction = { viewModel.openCreate() })
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Bills",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = viewModel::openCreate) { Text("Add bill") }
-        }
 
         when {
             state.isLoading -> EZSkeleton(rows = 4)
@@ -213,7 +208,7 @@ fun BillsScreen(viewModel: BillsViewModel, modifier: Modifier = Modifier) {
                 Text("No bills yet. Add a bill image to attach it to your ledger.", style = MaterialTheme.typography.bodyMedium)
                 EZButton("Add a bill", viewModel::openCreate)
             }
-            else -> LazyColumn(Modifier.fillMaxSize().weight(1f)) {
+            else -> LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
                 items(state.bills, key = { it.id }) { bill ->
                     BillRowCard(
                         bill,

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -178,6 +179,7 @@ fun GlassPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    badge: Int? = null,
 ) {
     val colors = LocalAppColors.current
     val scheme = MaterialTheme.colorScheme
@@ -207,17 +209,38 @@ fun GlassPill(
                 .padding(horizontal = 18.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected && enabled) FontWeight.SemiBold else FontWeight.Normal,
-                color = when {
-                    !enabled -> scheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    selected -> colors.accentStrong
-                    else -> scheme.onSurfaceVariant
-                },
-                maxLines = 1,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected && enabled) FontWeight.SemiBold else FontWeight.Normal,
+                    color = when {
+                        !enabled -> scheme.onSurfaceVariant.copy(alpha = 0.5f)
+                        selected -> colors.accentStrong
+                        else -> scheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                )
+                if (badge != null && badge > 0) {
+                    Spacer(Modifier.padding(horizontal = 3.dp))
+                    Box(
+                        Modifier
+                            .heightIn(min = 20.dp)
+                            .clip(Capsule())
+                            .background(if (selected) colors.accent else scheme.surfaceVariant)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (badge > 99) "99+" else badge.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
         }
     }
 }
