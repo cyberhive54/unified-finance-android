@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.ezfinance.app.ui.theme.LocalAppColors
+import com.ezfinance.app.ui.theme.LocalIsDarkTheme
 import com.ezfinance.app.ui.theme.LocalReduceTransparency
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -65,6 +66,12 @@ fun GlassSurface(
  * Lens samples inward with chromatic aberration, plus a directional highlight
  * and inner/outer shadows so the capsule reads as thick glass, not a tinted pill.
  * The backdrop source must be a sibling, never nested inside this surface.
+ *
+ * Recipe follows the BeatWave reference anatomy (mockup sheet section 2b): the puck is a
+ * DARKER inset capsule inside the bar, told apart by a thin specular rim (the directional
+ * Highlight) — never by a coloured border or a light fill, which reads as an outlined chip.
+ * Lens height is a quarter of the 48dp puck's short side (12dp, max refraction 24dp) so the
+ * rim visibly bends the content behind it without the top/bottom refractions meeting.
  */
 @Composable
 fun GlassPuck(
@@ -73,7 +80,13 @@ fun GlassPuck(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = LocalAppColors.current
-    val puckTint = colors.glass.copy(alpha = 0.5f)
+    // Inset tint: dark themes darken the puck below the bar (reference anatomy); light
+    // themes keep a milky glass tint so the puck stays a touch deeper than the frosted bar.
+    val puckTint = if (LocalIsDarkTheme.current) {
+        androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f)
+    } else {
+        colors.glass.copy(alpha = 0.75f)
+    }
     if (LocalReduceTransparency.current) {
         Box(modifier.background(colors.glass.copy(alpha = 1f), Capsule()), content = content)
     } else {
@@ -82,7 +95,7 @@ fun GlassPuck(
                 backdrop = backdrop,
                 shape = { Capsule() },
                 effects = {
-                    lens(10f.dp.toPx(), 14f.dp.toPx(), chromaticAberration = true)
+                    lens(12f.dp.toPx(), 24f.dp.toPx(), chromaticAberration = true)
                 },
                 highlight = { Highlight(width = 2.dp) },
                 shadow = { Shadow(radius = 8.dp) },
