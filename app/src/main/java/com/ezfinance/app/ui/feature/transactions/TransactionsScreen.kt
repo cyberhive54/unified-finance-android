@@ -175,6 +175,8 @@ fun TransactionsScreen(
     onDirectionConsumed: () -> Unit = {},
     initialCategory: String? = null,
     onCategoryConsumed: () -> Unit = {},
+    initialEditId: String? = null,
+    onEditConsumed: () -> Unit = {},
     onSpeakAgain: () -> Unit = {},
     onCreateSplit: (VoiceParse) -> Unit = {},
 ) {
@@ -207,6 +209,12 @@ fun TransactionsScreen(
             viewModel.onCategoryFilter(initialCategory)
             onCategoryConsumed()
         }
+    }
+    LaunchedEffect(initialEditId, state.allItems) {
+        val editId = initialEditId ?: return@LaunchedEffect
+        val item = state.allItems.firstOrNull { it.id == editId } ?: return@LaunchedEffect
+        viewModel.openEdit(item)
+        onEditConsumed()
     }
     val listState = rememberLazyListState()
     RegisterScrollChrome(listState, fabLabel = "Add transaction", fabAction = { viewModel.openAdd() })

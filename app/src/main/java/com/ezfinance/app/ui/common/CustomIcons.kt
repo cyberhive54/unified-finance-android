@@ -114,6 +114,53 @@ val BankIcon: ImageVector by lazy {
     }.build()
 }
 
+/** Download-to-tray glyph for the Import action. */
+val DownloadIcon: ImageVector by lazy {
+    ImageVector.Builder(name = "Download", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(12f, 4f)
+            lineTo(12f, 14f)
+            moveTo(8.5f, 10.5f)
+            lineTo(12f, 14f)
+            lineTo(15.5f, 10.5f)
+            moveTo(4f, 16f)
+            lineTo(4f, 19f)
+            lineTo(20f, 19f)
+            lineTo(20f, 16f)
+        }
+    }.build()
+}
+
+/** Alert circle for the unconverted-rates strip. */
+val AlertIcon: ImageVector by lazy {
+    ImageVector.Builder(name = "Alert", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(12f, 3.5f)
+            curveTo(7f, 3.5f, 3.5f, 7f, 3.5f, 12f)
+            curveTo(3.5f, 17f, 7f, 20.5f, 12f, 20.5f)
+            curveTo(17f, 20.5f, 20.5f, 17f, 20.5f, 12f)
+            curveTo(20.5f, 7f, 17f, 3.5f, 12f, 3.5f)
+            close()
+            moveTo(12f, 8f)
+            lineTo(12f, 13f)
+            moveTo(12f, 16.2f)
+            lineTo(12f, 16.4f)
+        }
+    }.build()
+}
+
 val ScanIcon: ImageVector by lazy {
     ImageVector.Builder(name = "Scan", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
         path(

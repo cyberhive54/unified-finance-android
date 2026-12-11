@@ -25,6 +25,7 @@ object ReportTabs {
 @Serializable
 data class ReportContactRow(val id: String, val name: String)
 
+@Serializable
 data class PersonalReportRow(
     val id: String,
     val date: String,
@@ -36,6 +37,7 @@ data class PersonalReportRow(
     val fxRateToUsd: Double? = null,
 )
 
+@Serializable
 data class LedgerReportRow(
     val id: String,
     val date: String,
@@ -47,8 +49,10 @@ data class LedgerReportRow(
     val fxRateToUsd: Double? = null,
 )
 
+@Serializable
 data class GroupsReportRow(
     val id: String,
+    val groupId: String = "",
     val groupName: String,
     val date: String,
     val expense: String,
@@ -66,6 +70,7 @@ data class Convertible(
     val fxRateToUsd: Double?,
 )
 
+@Serializable
 data class ConvertedRow<T>(
     val row: T,
     val amount: Double?,
@@ -73,6 +78,7 @@ data class ConvertedRow<T>(
     val currency: String,
 )
 
+@Serializable
 data class ConversionResult<T>(
     val items: List<ConvertedRow<T>>,
     val total: Double?,
@@ -81,6 +87,7 @@ data class ConversionResult<T>(
 
 data class GroupsRowsResult(val rows: List<GroupsReportRow>, val settlements: Int)
 
+@Serializable
 data class CombinedRow(
     val key: String,
     val module: String,
@@ -91,6 +98,7 @@ data class CombinedRow(
     val linkLabel: String,
 )
 
+@Serializable
 data class ReportsSnapshot(
     val personal: ConversionResult<PersonalReportRow>,
     val ledger: ConversionResult<LedgerReportRow>,
@@ -195,6 +203,7 @@ fun groupsRows(
     val rows = expenses.filter { it.deletedAt == null && matchesDate(it.date, range) }.map { row ->
         GroupsReportRow(
             id = row.id,
+            groupId = row.groupId,
             groupName = names[row.groupId] ?: "Unknown group",
             date = row.date,
             expense = row.title,

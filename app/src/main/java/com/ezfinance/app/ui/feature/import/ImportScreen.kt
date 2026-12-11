@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +37,19 @@ import androidx.compose.ui.unit.dp
 import android.provider.OpenableColumns
 import java.io.InputStream
 import com.ezfinance.app.ui.common.EZButton
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.ezfinance.app.ui.common.EZCard
 import com.ezfinance.app.ui.common.EZField
 
@@ -170,7 +186,7 @@ private fun ColumnScope.ReviewStep(state: ImportScreenState, viewModel: ImportVi
 }
 
 @Composable
-fun ImportScreen(viewModel: ImportViewModel, modifier: Modifier = Modifier) {
+fun ImportScreen(viewModel: ImportViewModel, onViewTransactions: () -> Unit = {}, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SourcePicker(state, viewModel)
@@ -191,6 +207,113 @@ fun ImportScreen(viewModel: ImportViewModel, modifier: Modifier = Modifier) {
             } else {
                 EZButton(if (state.isImporting) "Importing…" else "Import selected", viewModel::import, enabled = !state.isImporting)
             }
+        }
+    }
+
+    if (state.isImporting) {
+        ImportProgressDialog(state = state, onCancel = viewModel::cancelImport)
+    }
+    val created = state.importCreated
+    if (created != null) {
+        ImportSuccessDialog(
+            state = state,
+            created = created,
+            onViewTransactions = {
+                viewModel.dismissImportSuccess()
+                onViewTransactions()
+            },
+            onDone = viewModel::dismissImportSuccess,
+        )
+    }
+}
+
+@Composable
+private fun GlassDialogCard(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Box(
+            Modifier
+                .width(320.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
+                .padding(24.dp),
+        ) {
+            Column(content = { content() })
+        }
+    }
+}
+
+@Composable
+private fun ImportProgressDialog(state: ImportScreenState, onCancel: () -> Unit) {
+    val total = state.importTotal.coerceAtLeast(1)
+    val fraction = (state.importDone.toFloat() / total).coerceIn(0f, 1f)
+    GlassDialogCard(onDismiss = {}) {
+        Text(
+            "Importing ${state.fileName ?: "import.csv"}",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            "Rows are inserted into ${if (state.source == "ledger") "Ledger" else "Personal finance"} as they are processed. You can cancel — rows already imported stay imported.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 12.dp, bottom = 16.dp),
+        )
+        LinearProgressIndicator(
+            progress = { fraction },
+            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("${state.importDone} of ${state.importTotal} rows", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${Math.round(fraction * 100)}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onCancel) { Text("Cancel import") }
+        }
+    }
+}
+
+@Composable
+private fun ImportSuccessDialog(
+    state: ImportScreenState,
+    created: Int,
+    onViewTransactions: () -> Unit,
+    onDone: () -> Unit,
+) {
+    GlassDialogCard(onDismiss = onDone) {
+        Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+            Box(
+                Modifier.size(56.dp).clip(CircleShape)
+                    .background(com.ezfinance.app.ui.theme.LocalAppColors.current.success.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    tint = com.ezfinance.app.ui.theme.LocalAppColors.current.success,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+            Text(
+                "Import complete",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(top = 14.dp),
+            )
+            Text(
+                "Created $created rows in ${if (state.source == "ledger") "Ledger" else "Personal finance"}. ${state.importSkipped} skipped · 0 errors.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+            )
+        }
+        EZButton("View transactions", onViewTransactions)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onDone) { Text("Done") }
         }
     }
 }

@@ -22,6 +22,10 @@ import com.ezfinance.app.data.repository.PersonalPlanRow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -36,6 +40,11 @@ data class ImportScreenState(
     val error: String? = null,
     val message: String? = null,
     val isImporting: Boolean = false,
+    val fileName: String? = null,
+    val importTotal: Int = 0,
+    val importDone: Int = 0,
+    val importSkipped: Int = 0,
+    val importCreated: Int? = null,
     val today: String = LocalDate.now().toString(),
 )
 
@@ -50,7 +59,7 @@ class ImportViewModel(
 
     fun switchSource(source: String) = _uiState.update { state ->
         val reset = switchSource(ImportUiState(state.step, state.source), source)
-        state.copy(step = reset.step, source = reset.source, mapping = emptyMap(), selected = emptySet(), csv = null, error = null, message = null)
+        state.copy(step = reset.step, source = reset.source, mapping = emptyMap(), selected = emptySet(), csv = null, error = null, message = null, fileName = null, importCreated = null)
     }
 
     fun onFileError(message: String) = _uiState.update { it.copy(error = message) }
@@ -68,6 +77,7 @@ class ImportViewModel(
         }
         _uiState.update {
             it.copy(
+                fileName = name,
                 csv = data,
                 mapping = autoMapHeaders(data.headers, it.source),
                 selected = data.rows.indices.toSet(),
@@ -99,6 +109,8 @@ class ImportViewModel(
     }
     fun onAccountId(value: String) = _uiState.update { it.copy(accountId = value) }
 
+    private var importJob: Job? = null
+
     fun import() {
         val state = _uiState.value
         val csv = state.csv ?: return
@@ -106,22 +118,52 @@ class ImportViewModel(
             _uiState.update { it.copy(error = "Choose the destination account or contact") }
             return
         }
-        _uiState.update { it.copy(isImporting = true, error = null) }
-        viewModelScope.launch {
-            val result = if (state.source == "ledger") {
-                importLedgerRows(state, csv)
-            } else {
-                importPersonalRows(state, csv)
+        val personalCandidates = if (state.source == "ledger") emptyList() else candidates(state, csv)
+        importJob?.cancel()
+        importJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isImporting = true,
+                    error = null,
+                    importCreated = null,
+                    importDone = 0,
+                    importTotal = personalCandidates.size,
+                    importSkipped = if (state.source == "ledger") 0 else state.selected.size - personalCandidates.size,
+                )
             }
-            result.fold(
-                onSuccess = { count ->
-                    _uiState.update { it.copy(isImporting = false, message = "Created $count rows", step = 3) }
-                },
-                onFailure = { failure ->
-                    _uiState.update { it.copy(isImporting = false, error = failure.message ?: "Import failed") }
-                },
-            )
+            try {
+                val count = if (state.source == "ledger") {
+                    importLedgerRows(state, csv)
+                } else {
+                    importPersonalRows(state, csv, personalCandidates)
+                }
+                _uiState.update { it.copy(isImporting = false, importCreated = count, message = "Created $count rows", step = 3) }
+            } catch (error: CancellationException) {
+                // Cancelled from the progress sheet: rows already inserted stay
+                // inserted (stated in the sheet copy); back to the review step.
+                _uiState.update { it.copy(isImporting = false) }
+            } catch (error: Exception) {
+                _uiState.update { it.copy(isImporting = false, error = error.message ?: "Import failed") }
+            }
         }
+    }
+
+    fun cancelImport() {
+        importJob?.cancel()
+    }
+
+    fun dismissImportSuccess() = _uiState.update {
+        it.copy(
+            importCreated = null,
+            step = 1,
+            csv = null,
+            mapping = emptyMap(),
+            selected = emptySet(),
+            message = null,
+            importDone = 0,
+            importTotal = 0,
+            fileName = null,
+        )
     }
 
     private fun candidates(state: ImportScreenState, csv: CsvData): List<ImportCandidate> {
@@ -135,9 +177,14 @@ class ImportViewModel(
         }
     }
 
-    private suspend fun importPersonalRows(state: ImportScreenState, csv: CsvData): Result<Int> = runCatching {
+    private suspend fun importPersonalRows(
+        state: ImportScreenState,
+        csv: CsvData,
+        candidates: List<ImportCandidate>,
+    ): Int {
         var created = 0
-        for (candidate in candidates(state, csv)) {
+        for (candidate in candidates) {
+            currentCoroutineContext().ensureActive()
             transactionsRepository.create(
                 com.ezfinance.app.data.repository.TransactionInput(
                     description = candidate.description.ifBlank { "Imported transaction" },
@@ -149,11 +196,12 @@ class ImportViewModel(
                 ),
             ).getOrThrow()
             created++
+            _uiState.update { it.copy(importDone = created) }
         }
-        created
+        return created
     }
 
-    private suspend fun importLedgerRows(state: ImportScreenState, csv: CsvData): Result<Int> = runCatching {
+    private suspend fun importLedgerRows(state: ImportScreenState, csv: CsvData): Int {
         val contacts = ledgerRepository.load().getOrThrow().contacts.associate { it.name.lowercase() to it.id }
         val rows = csv.rows.filterIndexed { index, _ -> index in state.selected }.mapNotNull { row ->
             val date = mappingDate(state, csv, row) ?: return@mapNotNull null
@@ -162,7 +210,10 @@ class ImportViewModel(
             LedgerCandidate(state.accountId, gave, got, date, mappingText(state, csv, row, "description"))
         }
         val plans: List<LedgerPlanRow> = buildLedgerPlan(rows, contacts, state.today)
+        _uiState.update { it.copy(importTotal = plans.size, importSkipped = state.selected.size - plans.size) }
+        var created = 0
         rows.zip(plans).forEach { (row, plan) ->
+            currentCoroutineContext().ensureActive()
             ledgerRepository.create(
                 com.ezfinance.app.data.repository.LedgerInput(
                     amount = plan.amount,
@@ -172,8 +223,10 @@ class ImportViewModel(
                     description = row.description.ifBlank { "Imported ledger entry" },
                 ),
             ).getOrThrow()
+            created++
+            _uiState.update { it.copy(importDone = created) }
         }
-        plans.size
+        return created
     }
 
     private fun mappingDate(state: ImportScreenState, csv: CsvData, row: Map<String, String>): String? {

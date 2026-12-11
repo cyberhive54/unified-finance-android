@@ -134,7 +134,8 @@ fun MonthPickerDialog(
             Modifier
                 .width(320.dp)
                 .clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.surface)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
                 .padding(24.dp),
         ) {
             Column {
@@ -145,7 +146,7 @@ fun MonthPickerDialog(
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
                         Box {
                             TextButton(onClick = { monthsOpen = true }) {
-                                Text(display.format(monthFmt), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                Text(display.format(monthFmt), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                                 Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
                             }
                             DropdownMenu(expanded = monthsOpen, onDismissRequest = { monthsOpen = false }) {
@@ -162,7 +163,7 @@ fun MonthPickerDialog(
                         }
                         Box {
                             TextButton(onClick = { yearsOpen = true }) {
-                                Text(display.year.toString(), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                Text(display.year.toString(), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                                 Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
                             }
                             DropdownMenu(expanded = yearsOpen, onDismissRequest = { yearsOpen = false }) {

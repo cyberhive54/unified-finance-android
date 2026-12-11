@@ -70,4 +70,79 @@ class ReportsViewModelTest {
         assertNull(unconvertedMessage(0))
         assertEquals("2 rows could not be converted. No 1:1 fallback was applied.", unconvertedMessage(2))
     }
+
+    private fun personalRow(id: String, type: String, converted: Double?) = ConvertedRow(
+        row = PersonalReportRow(id, "2026-12-01", id, "Food", type, 100.0, "USD"),
+        amount = converted,
+        original = 100.0,
+        currency = "USD",
+    )
+
+    private fun ledgerRow(id: String, typeLabel: String, converted: Double?) = ConvertedRow(
+        row = LedgerReportRow(id, "2026-12-01", "Ramesh", typeLabel, id, 100.0, "USD"),
+        amount = converted,
+        original = 100.0,
+        currency = "USD",
+    )
+
+    @Test
+    fun `money strip sums converted rows per direction`() {
+        val snap = snapshot().copy(
+            personal = ConversionResult(
+                items = listOf(
+                    personalRow("i1", "Income", 1000.0),
+                    personalRow("e1", "Expense", 300.0),
+                    personalRow("e2", "Expense", 200.0),
+                ),
+                total = null,
+                unconverted = 0,
+            ),
+        )
+        val strip = reportStripValues(PERSONAL, snap)
+        assertEquals(listOf("Income", "Spent", "Net"), strip.map { it.label })
+        assertEquals(1000.0, strip[0].amount!!, 1e-9)
+        assertEquals(500.0, strip[1].amount!!, 1e-9)
+        assertEquals(500.0, strip[2].amount!!, 1e-9)
+    }
+
+    @Test
+    fun `unconverted direction yields null instead of a partial total`() {
+        val snap = snapshot().copy(
+            personal = ConversionResult(
+                items = listOf(
+                    personalRow("i1", "Income", 1000.0),
+                    personalRow("e1", "Expense", null),
+                ),
+                total = null,
+                unconverted = 1,
+            ),
+        )
+        val strip = reportStripValues(PERSONAL, snap)
+        assertEquals(1000.0, strip[0].amount!!, 1e-9)
+        assertNull(strip[1].amount)
+        assertNull(strip[2].amount)
+    }
+
+    @Test
+    fun `ledger strip nets gave minus got and groups strip counts settlements`() {
+        val snap = snapshot().copy(
+            ledger = ConversionResult(
+                items = listOf(
+                    ledgerRow("g1", "You Gave", 200.0),
+                    ledgerRow("g2", "You Got", 50.0),
+                ),
+                total = null,
+                unconverted = 0,
+            ),
+        )
+        val ledger = reportStripValues(LEDGER, snap)
+        assertEquals(200.0, ledger[0].amount!!, 1e-9)
+        assertEquals(50.0, ledger[1].amount!!, 1e-9)
+        assertEquals(150.0, ledger[2].amount!!, 1e-9)
+
+        val groups = reportStripValues(GROUPS, snapshot(groupsCount = 5))
+        // snapshot() groups items are empty; settlements = combined records(5) - items(0).
+        assertEquals(5, groups[1].count)
+        assertEquals(0, groups[2].count)
+    }
 }

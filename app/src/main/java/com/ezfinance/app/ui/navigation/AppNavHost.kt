@@ -109,6 +109,7 @@ import com.ezfinance.app.data.repository.HttpSignerBridge
 import com.ezfinance.app.data.repository.LedgerRepository
 import com.ezfinance.app.data.repository.OverviewRepository
 import com.ezfinance.app.data.repository.AnalyticsCache
+import com.ezfinance.app.data.repository.ReportsCache
 import com.ezfinance.app.data.repository.OverviewCache
 import com.ezfinance.app.data.repository.ReportsRepository
 import com.ezfinance.app.data.repository.SettingsRepository
@@ -313,6 +314,7 @@ fun AppNavHost(
     var pendingTxVoice by remember { mutableStateOf<VoiceParse?>(null) }
     var pendingTxDirection by remember { mutableStateOf<String?>(null) }
     var pendingTxCategory by remember { mutableStateOf<String?>(null) }
+    var pendingTxEditId by remember { mutableStateOf<String?>(null) }
     var pendingLedgerVoice by remember { mutableStateOf<VoiceParse?>(null) }
     var pendingGroupVoice by remember { mutableStateOf<VoiceParse?>(null) }
     var pendingMunimText by remember { mutableStateOf<String?>(null) }
@@ -475,6 +477,8 @@ fun AppNavHost(
                             onDirectionConsumed = { pendingTxDirection = null },
                             initialCategory = pendingTxCategory,
                             onCategoryConsumed = { pendingTxCategory = null },
+                            initialEditId = pendingTxEditId,
+                            onEditConsumed = { pendingTxEditId = null },
                             onSpeakAgain = {
                                 voiceMode = VoiceMode.LOCAL
                                 showVoice = true
@@ -603,9 +607,17 @@ fun AppNavHost(
                         )
                     }
                     composable(Routes.REPORTS) {
+                        val reportsContext = LocalContext.current
                         ReportsScreen(
-                            viewModel = viewModel { ReportsViewModel(ReportsRepository(), ExportRepository()) },
+                            viewModel = viewModel {
+                                ReportsViewModel(ReportsRepository(), ExportRepository(), cache = ReportsCache(reportsContext))
+                            },
                             onNavigate = ::navigateTo,
+                            onOpenTransaction = { txId ->
+                                pendingTxEditId = txId
+                                navigateTo(Routes.TRANSACTIONS)
+                            },
+                            onOpenGroup = { groupId -> navController.navigate(groupDetailRoute(groupId)) },
                         )
                     }
                     composable(Routes.LEDGER) {
@@ -631,7 +643,10 @@ fun AppNavHost(
                         )
                     }
                     composable(Routes.IMPORT) {
-                        ImportScreen(viewModel { ImportViewModel(TransactionsRepository(), LedgerRepository()) })
+                        ImportScreen(
+                            viewModel = viewModel { ImportViewModel(TransactionsRepository(), LedgerRepository()) },
+                            onViewTransactions = { navigateTo(Routes.TRANSACTIONS) },
+                        )
                     }
                     composable(Routes.EXPORT) { ExportScreen(viewModel { ExportViewModel(ExportRepository()) }) }
                     composable(Routes.BILLS) {
