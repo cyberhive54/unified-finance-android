@@ -13,6 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -57,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -146,7 +148,15 @@ import com.ezfinance.app.ui.feature.settings.SettingsScreen
 import com.ezfinance.app.ui.feature.settings.SettingsViewModel
 import com.ezfinance.app.ui.feature.transactions.TransactionsScreen
 import com.ezfinance.app.ui.feature.transactions.TransactionsViewModel
+import com.ezfinance.app.data.capture.VoiceParse
+import com.ezfinance.app.data.munim.MunimStore
+import com.ezfinance.app.ui.common.MicIcon
+import com.ezfinance.app.ui.common.ScanIcon
 import com.ezfinance.app.ui.common.SelectorTrack
+import com.ezfinance.app.ui.feature.groups.GroupExpenseSheet
+import com.ezfinance.app.ui.feature.voice.VoiceMode
+import com.ezfinance.app.ui.feature.voice.VoiceSheet
+import com.ezfinance.app.ui.widget.WidgetUpdater
 import com.ezfinance.app.ui.theme.DockMaterial
 import com.ezfinance.app.ui.theme.LocalAppColors
 import com.ezfinance.app.ui.theme.ThemePreferences
@@ -157,6 +167,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.shapes.Capsule
+import kotlinx.coroutines.launch
 
 private fun signerHosts(): List<String> = BuildConfig.ATTACHMENTS_SIGNER_HOSTS
     .split(',')
@@ -238,6 +249,16 @@ fun AppNavHost(
             }
     }
 
+    var showMunim by remember { mutableStateOf(false) }
+    var showVoice by remember { mutableStateOf(false) }
+    var voiceMode by remember { mutableStateOf(VoiceMode.LOCAL) }
+    var pendingTxVoice by remember { mutableStateOf<VoiceParse?>(null) }
+    var pendingLedgerVoice by remember { mutableStateOf<VoiceParse?>(null) }
+    var pendingGroupVoice by remember { mutableStateOf<VoiceParse?>(null) }
+    var pendingMunimText by remember { mutableStateOf<String?>(null) }
+    var pendingScanVersion by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var pendingBill by remember { mutableStateOf<com.ezfinance.app.data.repository.CapturedItem?>(null) }
+    val navScope = rememberCoroutineScope()
     fun navigateTo(target: String) {
         if (target == Routes.IMPORT || target == Routes.EXPORT) {
             navController.navigate(target)
@@ -254,6 +275,46 @@ fun AppNavHost(
     }
 
     fun onHubTap(hub: String) = navigateTo(DockGraph.root(hub))
+
+    LaunchedEffect(themePrefs.palette, themePrefs.mode, themePrefs.amoled) {
+        WidgetUpdater.refreshAllAsync(themeContext)
+    }
+    LaunchedEffect(DeepLinkHolder.pending) {
+        val uri = DeepLinkHolder.pending ?: return@LaunchedEffect
+        val target = deepLinkTarget(uri)
+        DeepLinkHolder.consume()
+        when (target) {
+            DeepLinkTarget.ADD_TRANSACTION -> {
+                navigateTo(Routes.TRANSACTIONS)
+                pendingTxVoice = VoiceParse(amountMissing = true)
+            }
+            DeepLinkTarget.VOICE -> {
+                voiceMode = VoiceMode.LOCAL
+                showVoice = true
+            }
+            DeepLinkTarget.SCAN -> {
+                navigateTo(Routes.INBOX)
+                pendingScanVersion++
+            }
+            DeepLinkTarget.MUNIM -> showMunim = true
+            DeepLinkTarget.INBOX -> navigateTo(Routes.INBOX)
+            null -> Unit
+        }
+    }
+
+    fun routeVoiceParse(parse: VoiceParse) {
+        when {
+            parse.groupId != null -> pendingGroupVoice = parse
+            parse.contactName != null -> {
+                navigateTo(Routes.LEDGER)
+                pendingLedgerVoice = parse
+            }
+            else -> {
+                navigateTo(Routes.TRANSACTIONS)
+                pendingTxVoice = parse
+            }
+        }
+    }
 
     val hubCurrent = hubRouteFor(current)
     val selectedHub = DockGraph.hubFor(hubCurrent)
@@ -282,12 +343,12 @@ fun AppNavHost(
         animationSpec = motionSpec(reduceMotion),
         label = "chrome-ime-alpha",
     )
-    var showMunim by remember { mutableStateOf(false) }
     var unreadCount by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var detectedCount by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var historyCount by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var accountsCount by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     LaunchedEffect(current) {
+        WidgetUpdater.refreshAllAsync(themeContext)
         unreadCount = ActivityRepository().unreadCount()
         detectedCount = CaptureRepository().detectedCount()
         historyCount = runCatching { ActivityRepository().loadActivity().getOrThrow().rows.size }.getOrDefault(0)
@@ -332,7 +393,16 @@ fun AppNavHost(
                         )
                     }
                     composable(Routes.TRANSACTIONS) {
-                        TransactionsScreen(viewModel { TransactionsViewModel(TransactionsRepository()) })
+                        TransactionsScreen(
+                            viewModel = viewModel { TransactionsViewModel(TransactionsRepository()) },
+                            voicePrefill = pendingTxVoice,
+                            onVoiceConsumed = { pendingTxVoice = null },
+                            onSpeakAgain = {
+                                voiceMode = VoiceMode.LOCAL
+                                showVoice = true
+                            },
+                            onCreateSplit = { parse -> pendingGroupVoice = parse },
+                        )
                     }
                     composable(Routes.ACCOUNTS) {
                         AccountsScreen(viewModel { AccountsViewModel(AccountsRepository()) })
@@ -353,7 +423,16 @@ fun AppNavHost(
                         )
                     }
                     composable(Routes.SPLITEE_ACTIVITY) { SpliteeActivityScreen() }
-                    composable(Routes.INBOX) { InboxScreen() }
+                    composable(Routes.INBOX) {
+                        InboxScreen(
+                            scanRequestVersion = pendingScanVersion,
+                            onScanRequestConsumed = { pendingScanVersion = 0 },
+                            onSaveAsBill = { item ->
+                                navigateTo(Routes.BILLS)
+                                pendingBill = item
+                            },
+                        )
+                    }
                     composable(Routes.NOTIFICATIONS) { NotificationsScreen() }
                     composable(Routes.HISTORY) { HistoryScreen() }
                     composable(Routes.SETTINGS) {
@@ -382,7 +461,15 @@ fun AppNavHost(
                         )
                     }
                     composable(Routes.LEDGER) {
-                        LedgerScreen(viewModel { LedgerViewModel(LedgerRepository()) })
+                        LedgerScreen(
+                            viewModel = viewModel { LedgerViewModel(LedgerRepository()) },
+                            voicePrefill = pendingLedgerVoice,
+                            onVoiceConsumed = { pendingLedgerVoice = null },
+                            onSpeakAgain = {
+                                voiceMode = VoiceMode.LOCAL
+                                showVoice = true
+                            },
+                        )
                     }
                     composable(Routes.CONTACTS) {
                         ContactsScreen(
@@ -401,7 +488,9 @@ fun AppNavHost(
                     composable(Routes.EXPORT) { ExportScreen(viewModel { ExportViewModel(ExportRepository()) }) }
                     composable(Routes.BILLS) {
                         BillsScreen(
-                            viewModel {
+                            pendingBill = pendingBill,
+                            onPendingBillConsumed = { pendingBill = null },
+                            viewModel = viewModel {
                                 BillsViewModel(
                                     BillsRepository(
                                         signer = HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL, signerHosts()),
@@ -569,15 +658,63 @@ fun AppNavHost(
                     animationSpec = motionSpec(reduceMotion),
                     label = "fab-alpha",
                 )
-                Pressable(
-                    onClick = fabAction,
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 10.dp, bottom = 100.dp)
                         .offset(x = fabX, y = fabY)
-                        .alpha(fabAlpha)
-                        .animateContentSize(motionSpec(reduceMotion)),
+                        .alpha(fabAlpha),
                 ) {
+                    Pressable(onClick = {
+                        navigateTo(Routes.INBOX)
+                        pendingScanVersion++
+                    }) {
+                        Box(
+                            Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                ScanIcon,
+                                contentDescription = "Scan to add",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    Pressable(onClick = {
+                        voiceMode = VoiceMode.LOCAL
+                        showVoice = true
+                    }) {
+                        Box(
+                            Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                MicIcon,
+                                contentDescription = "Voice add",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    Pressable(
+                        onClick = fabAction,
+                        onLongPress = {
+                            voiceMode = VoiceMode.LOCAL
+                            showVoice = true
+                        },
+                        modifier = Modifier.animateContentSize(motionSpec(reduceMotion)),
+                    ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(
                             Modifier
@@ -617,7 +754,8 @@ fun AppNavHost(
                             }
                         }
                     }
-                }
+                    } // FAB pressable
+                } // satellites column
             }
         }
 
@@ -634,6 +772,48 @@ fun AppNavHost(
             onActivate = { showMunim = true },
         )
 
+        if (showVoice) {
+            ModalBottomSheet(
+                onDismissRequest = { showVoice = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            ) {
+                VoiceSheet(
+                    mode = voiceMode,
+                    onParsed = { parse ->
+                        showVoice = false
+                        routeVoiceParse(parse)
+                    },
+                    onTranscriptForMunim = { text ->
+                        showVoice = false
+                        pendingMunimText = text
+                    },
+                    onManualAdd = {
+                        showVoice = false
+                        navigateTo(Routes.TRANSACTIONS)
+                        pendingTxVoice = VoiceParse(amountMissing = true)
+                    },
+                    onDismiss = { showVoice = false },
+                )
+            }
+        }
+
+        if (pendingGroupVoice != null) {
+            val groupParse = pendingGroupVoice!!
+            ModalBottomSheet(
+                onDismissRequest = { pendingGroupVoice = null },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            ) {
+                GroupExpenseSheet(
+                    parse = groupParse,
+                    onDismiss = { pendingGroupVoice = null },
+                    onSaved = { groupId ->
+                        pendingGroupVoice = null
+                        navController.navigate(groupDetailRoute(groupId))
+                    },
+                )
+            }
+        }
+
         if (showMunim) {
             ModalBottomSheet(
                 onDismissRequest = { showMunim = false },
@@ -645,6 +825,15 @@ fun AppNavHost(
                         showMunim = false
                         navigateTo(Routes.SETTINGS)
                     },
+                    onVoiceRequest = {
+                        navScope.launch {
+                            val hasKey = runCatching { MunimStore(themeContext).hasKey() }.getOrDefault(false)
+                            voiceMode = if (hasKey && themePrefs.munimEnabled) VoiceMode.TO_MUNIM else VoiceMode.LOCAL
+                            showVoice = true
+                        }
+                    },
+                    pendingText = pendingMunimText,
+                    onPendingTextConsumed = { pendingMunimText = null },
                 )
             }
         }

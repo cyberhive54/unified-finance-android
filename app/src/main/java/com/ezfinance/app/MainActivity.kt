@@ -12,6 +12,7 @@ import com.ezfinance.app.data.SupabaseProvider
 import com.ezfinance.app.ui.feature.auth.AuthGuard
 import com.ezfinance.app.ui.feature.auth.AuthScreen
 import com.ezfinance.app.ui.navigation.AppNavHost
+import com.ezfinance.app.ui.navigation.DeepLinkHolder
 import com.ezfinance.app.ui.theme.EZFinanceTheme
 import com.ezfinance.app.ui.theme.ThemePreferences
 import com.ezfinance.app.ui.theme.ThemeStore
@@ -31,6 +32,10 @@ class MainActivity : ComponentActivity() {
 
     private fun render(intent: Intent) {
         SupabaseProvider.handleDeeplink(intent)
+        DeepLinkHolder.offer(intent.dataString)
+        if (intent.getBooleanExtra(com.ezfinance.app.data.capture.ShareActivity.EXTRA_OPEN_INBOX, false)) {
+            DeepLinkHolder.offer("ezfinance://inbox")
+        }
         val isResetLink = intent.data?.scheme == "ezfinance" &&
             intent.data?.host == "auth" &&
             intent.data?.path == "/reset"

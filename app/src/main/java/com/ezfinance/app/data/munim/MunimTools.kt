@@ -603,23 +603,20 @@ class MunimToolRegistry(
         }
         if (payer !in members) return ToolOutcome.Error("payerUserId must be included in memberUserIds")
         if (members.isEmpty()) return ToolOutcome.Error("No members to split with")
-        // Equal split in minor units; remainder goes to the payer (app rule).
-        val totalCents = Math.round(amount * 100)
-        val perShare = totalCents / members.size
-        val remainder = (totalCents - perShare * members.size).toDouble() / 100.0
-        val expense = SupabaseProvider.client.postgrest["split_expenses"].insert(
-            SplitExpenseInsert(groupId, payer, title, amount, currency, LocalDate.now().toString()),
-        ).decodeSingle<IdRow>()
-        members.forEach { member ->
-            val share = perShare / 100.0 + if (member == payer) remainder else 0.0
-            SupabaseProvider.client.postgrest["split_shares"].insert(
-                SplitShareInsert(expense.id, groupId, member, share, currency = currency),
-            )
-        }
+        // Write path lives in GroupsRepository (equal split, remainder to payer).
+        val expenseId = groups.createExpense(
+            groupId = groupId,
+            title = title,
+            amount = amount,
+            currency = currency,
+            date = LocalDate.now().toString(),
+            memberIds = members,
+            payerUserId = payer,
+        ).getOrThrow()
         return ToolOutcome.Auto(ToolAuto(
-            resultText = jsonText { put("id", expense.id); put("title", title); put("amount", amount); put("splitWith", members.size) },
-            undo = UndoAction("delete_group_expense", expense.id),
-            resultId = expense.id,
+            resultText = jsonText { put("id", expenseId); put("title", title); put("amount", amount); put("splitWith", members.size) },
+            undo = UndoAction("delete_group_expense", expenseId),
+            resultId = expenseId,
         ))
     }
 

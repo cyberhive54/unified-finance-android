@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_add_short">Add transaction</string>
+    <string name="shortcut_add_long">Add a transaction</string>
+    <string name="shortcut_scan_short">Scan</string>
+    <string name="shortcut_scan_long">Scan a receipt or screenshot</string>
+    <string name="shortcut_voice_short">Voice add</string>
+    <string name="shortcut_voice_long">Add by voice</string>
+    <string name="shortcut_munim_short">Munim</string>
+    <string name="shortcut_munim_long">Open Munim assistant</string>
+    <string name="tile_voice_label">Voice add</string>
+    <string name="widget_quick_actions_desc">Quick actions: add, scan, voice and Munim</string>
+    <string name="widget_overview_desc">Net worth, you are owed and you owe</string>
+</resources>

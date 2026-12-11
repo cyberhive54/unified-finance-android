@@ -38,6 +38,8 @@ data class TransactionsUiState(
     val categoryId: String = "",
     val formError: String? = null,
     val isSaving: Boolean = false,
+    /** Non-null when the add drawer is editing this transaction instead of creating. */
+    val editingId: String? = null,
 )
 
 /** Pure view projection: the same filtering runs in tests without Compose. */
@@ -90,10 +92,66 @@ class TransactionsViewModel(private val repository: TransactionsRepository) : Vi
     fun toggleFilters() = _uiState.update { it.copy(showFilters = !it.showFilters) }
 
     fun openAdd() = _uiState.update {
-        it.copy(showAdd = true, description = "", amount = "", newDirection = "out", date = "", formError = null)
+        it.copy(
+            showAdd = true, editingId = null, description = "", amount = "", newDirection = "out",
+            date = "", accountId = "", categoryId = "", formError = null,
+        )
     }
 
-    fun closeAdd() = _uiState.update { it.copy(showAdd = false, formError = null) }
+    /** Voice/duplicate prefill: opens the existing add drawer with parsed fields (all editable). */
+    fun openPrefilled(
+        description: String,
+        amount: Double?,
+        direction: String,
+        date: String,
+        accountIdHint: String? = null,
+        categoryHint: String? = null,
+    ) {
+        val state = _uiState.value
+        val accountId = accountIdHint?.takeIf { id -> state.accounts.any { it.id == id } }
+            ?: state.accounts.firstOrNull()?.id.orEmpty()
+        val categoryId = categoryHint?.let { hint ->
+            state.categories.firstOrNull { it.name.equals(hint, ignoreCase = true) }?.id
+        }.orEmpty()
+        _uiState.update {
+            it.copy(
+                showAdd = true,
+                editingId = null,
+                description = description,
+                amount = amount?.let { v -> if (v % 1.0 == 0.0) v.toLong().toString() else v.toString() }.orEmpty(),
+                newDirection = direction,
+                date = date,
+                accountId = accountId,
+                categoryId = categoryId,
+                formError = null,
+            )
+        }
+    }
+
+    fun openEdit(item: TransactionItem) {
+        _uiState.update {
+            it.copy(
+                showAdd = true,
+                editingId = item.id,
+                description = item.description,
+                amount = if (item.amount % 1.0 == 0.0) item.amount.toLong().toString() else item.amount.toString(),
+                newDirection = item.direction,
+                date = item.date,
+                accountId = item.accountId.orEmpty(),
+                categoryId = item.categoryId.orEmpty(),
+                formError = null,
+            )
+        }
+    }
+
+    fun closeAdd() = _uiState.update { it.copy(showAdd = false, editingId = null, formError = null) }
+
+    fun softDelete(id: String) {
+        viewModelScope.launch {
+            repository.softDelete(id)
+            load()
+        }
+    }
 
     fun onDescriptionChange(value: String) = _uiState.update { it.copy(description = value, formError = null) }
     fun onAmountChange(value: String) = _uiState.update { it.copy(amount = value, formError = null) }
@@ -113,18 +171,22 @@ class TransactionsViewModel(private val repository: TransactionsRepository) : Vi
         }
         _uiState.update { it.copy(isSaving = true, formError = null) }
         viewModelScope.launch {
-            repository.create(
-                TransactionInput(
-                    description = state.description,
-                    amount = amount ?: 0.0,
-                    direction = state.newDirection,
-                    date = state.date,
-                    accountId = state.accountId,
-                    categoryId = state.categoryId.takeIf { it.isNotBlank() },
-                ),
-            ).fold(
+            val input = TransactionInput(
+                description = state.description,
+                amount = amount ?: 0.0,
+                direction = state.newDirection,
+                date = state.date,
+                accountId = state.accountId,
+                categoryId = state.categoryId.takeIf { it.isNotBlank() },
+            )
+            val result = if (state.editingId != null) {
+                repository.update(state.editingId, input)
+            } else {
+                repository.create(input).map { Unit }
+            }
+            result.fold(
                 onSuccess = {
-                    _uiState.update { it.copy(isSaving = false, showAdd = false) }
+                    _uiState.update { it.copy(isSaving = false, showAdd = false, editingId = null) }
                     load()
                 },
                 onFailure = {

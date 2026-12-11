@@ -193,11 +193,33 @@ private fun BillDrawerSheet(state: BillsUiState, viewModel: BillsViewModel) {
 }
 
 @Composable
-fun BillsScreen(viewModel: BillsViewModel, modifier: Modifier = Modifier) {
+fun BillsScreen(
+    viewModel: BillsViewModel,
+    modifier: Modifier = Modifier,
+    pendingBill: com.ezfinance.app.data.repository.CapturedItem? = null,
+    onPendingBillConsumed: () -> Unit = {},
+) {
     val state by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.load() }
+    LaunchedEffect(pendingBill) {
+        if (pendingBill != null) {
+            val bytes = pendingBill.fields.originalPath?.let { path ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { java.io.File(path).takeIf { it.exists() }?.readBytes() }.getOrNull()
+                }
+            }
+            viewModel.openPrefilled(
+                amount = pendingBill.fields.amount.let { v -> if (v % 1.0 == 0.0) v.toLong().toString() else v.toString() },
+                date = pendingBill.fields.dateStr ?: pendingBill.row.capturedAt.take(10),
+                notes = pendingBill.fields.merchant.orEmpty(),
+                imageBytes = bytes,
+                mime = "image/jpeg",
+            )
+            onPendingBillConsumed()
+        }
+    }
     val listState = rememberLazyListState()
-    RegisterScrollChrome(listState, fabLabel = "+ Add bill", fabAction = { viewModel.openCreate() })
+    RegisterScrollChrome(listState, fabLabel = "Add bill", fabAction = { viewModel.openCreate() })
 
     Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 

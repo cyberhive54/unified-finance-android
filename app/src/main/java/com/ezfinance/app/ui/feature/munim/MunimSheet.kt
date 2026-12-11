@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import com.ezfinance.app.ui.common.MicIcon
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,12 +46,21 @@ fun MunimSheet(
     onDismiss: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onVoiceRequest: () -> Unit = {},
+    pendingText: String? = null,
+    onPendingTextConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val viewModel: MunimViewModel = viewModel {
         MunimViewModel(MunimStore(context), ThemeStore(context))
     }
     val state by viewModel.uiState.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(pendingText) {
+        if (pendingText != null) {
+            viewModel.sendWithText(pendingText)
+            onPendingTextConsumed()
+        }
+    }
     val colors = LocalAppColors.current
 
     Column(modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(20.dp)) {
@@ -188,6 +199,9 @@ fun MunimSheet(
             Spacer(Modifier.height(4.dp))
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconButton(onClick = onVoiceRequest, modifier = Modifier.size(48.dp)) {
+                Icon(MicIcon, contentDescription = "Voice input", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Box(Modifier.weight(1f)) {
                 EZField("Ask Munim…", state.input, viewModel::onInputChange)
             }

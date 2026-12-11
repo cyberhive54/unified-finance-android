@@ -39,7 +39,7 @@ interface CaptureParser {
 private fun parseAmount(raw: String): Double? =
     raw.replace(",", "").toDoubleOrNull()
 
-private fun amountMatch(body: String): Double? {
+internal fun amountMatch(body: String): Double? {
     val match = Regex(
         """(?:Rs\.?|INR|₹)\s*([\d][\d,]*(?:\.\d{1,2})?)""",
         RegexOption.IGNORE_CASE,
@@ -47,7 +47,12 @@ private fun amountMatch(body: String): Double? {
     return parseAmount(match.groupValues[1])
 }
 
-private fun directionOf(body: String): String? {
+internal fun amountMatches(body: String): List<Double> =
+    Regex("""(?:Rs\.?|INR|₹)\s*([\d][\d,]*(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
+        .findAll(body)
+        .mapNotNull { parseAmount(it.groupValues[1]) }.toList()
+
+internal fun directionOf(body: String): String? {
     val lower = body.lowercase()
     val debitWords = listOf("debited", "debit", "paid", "sent", "withdrawn", "spent", "purchase")
     val creditWords = listOf("credited", "credit", "received", "deposited", "refund")
@@ -60,7 +65,7 @@ private fun directionOf(body: String): String? {
     }
 }
 
-private fun accountLast4(body: String): String? {
+internal fun accountLast4(body: String): String? {
     val patterns = listOf(
         Regex("""(?:ending|endswith|xx|XX|\*\*\*?|a/c|account|card)[^\d]{0,12}(\d{4})\b"""),
         Regex("""(\d{4})\s*(?:debited|credited)"""),
@@ -68,11 +73,11 @@ private fun accountLast4(body: String): String? {
     return patterns.firstNotNullOfOrNull { it.find(body)?.groupValues?.get(1) }
 }
 
-private fun upiRef(body: String): String? =
+internal fun upiRef(body: String): String? =
     Regex("""(?:Ref(?:erence)?\s*(?:No\.?)?|RRN|UTR)\s*[:#]?\s*([A-Za-z0-9]{8,22})""", RegexOption.IGNORE_CASE)
         .find(body)?.groupValues?.get(1)
 
-private fun balanceAfter(body: String): Double? {
+internal fun balanceAfter(body: String): Double? {
     val match = Regex(
         """(?:Avl\s*(?:Bal|Balance)|Balance)[:\s]*(?:Rs\.?|INR|₹)?\s*([\d][\d,]*(?:\.\d{1,2})?)""",
         RegexOption.IGNORE_CASE,
@@ -81,6 +86,7 @@ private fun balanceAfter(body: String): Double? {
 }
 
 private val categoryKeywords: List<Pair<String, String>> = listOf(
+    "sabzi" to "Groceries", "kirana" to "Groceries", "groceries" to "Groceries",
     "swiggy" to "Food", "zomato" to "Food", "restaurant" to "Food", "cafe" to "Food",
     "uber" to "Travel", "ola" to "Travel", "irctc" to "Travel", "metro" to "Travel",
     "hpcl" to "Fuel", "indian oil" to "Fuel", "petrol" to "Fuel", "fuel" to "Fuel",
@@ -114,7 +120,7 @@ fun isSpamOrStatement(body: String): Boolean {
     return false
 }
 
-private fun merchantFrom(body: String): String? {
+internal fun merchantFrom(body: String): String? {
     val patterns = listOf(
         Regex("""(?:to|at|from)\s+(?:UPI/)?([A-Za-z][A-Za-z0-9 .&'-]{1,40}?)(?:\s+on\s|\s+via\s|\s+for\s|\.|,)"""),
         Regex("""UPI[/:\s]*([A-Za-z0-9.\-_@]{3,40})"""),

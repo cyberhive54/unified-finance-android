@@ -53,6 +53,11 @@ data class CapturedFields(
     val currency: String = "INR",
     val ref: String? = null,
     val categoryHint: String? = null,
+    /** OCR-extracted transaction date (yyyy-MM-dd) for scan items; null = captured date. */
+    val dateStr: String? = null,
+    /** Local cache paths for scan thumbnails/originals (device-local, not synced). */
+    val thumbPath: String? = null,
+    val originalPath: String? = null,
 )
 
 fun CapturedFields.toJson(): JsonObject = buildJsonObject {
@@ -63,6 +68,9 @@ fun CapturedFields.toJson(): JsonObject = buildJsonObject {
     put("currency", currency)
     ref?.let { put("ref", it) }
     categoryHint?.let { put("categoryHint", it) }
+    dateStr?.let { put("dateStr", it) }
+    thumbPath?.let { put("thumbPath", it) }
+    originalPath?.let { put("originalPath", it) }
 }
 
 fun fieldsFromJson(json: JsonObject): CapturedFields = CapturedFields(
@@ -73,4 +81,7 @@ fun fieldsFromJson(json: JsonObject): CapturedFields = CapturedFields(
     currency = (json["currency"] as? JsonPrimitive)?.contentOrNull ?: "INR",
     ref = (json["ref"] as? JsonPrimitive)?.contentOrNull,
     categoryHint = (json["categoryHint"] as? JsonPrimitive)?.contentOrNull,
+    dateStr = (json["dateStr"] as? JsonPrimitive)?.contentOrNull,
+    thumbPath = (json["thumbPath"] as? JsonPrimitive)?.contentOrNull,
+    originalPath = (json["originalPath"] as? JsonPrimitive)?.contentOrNull,
 )

@@ -122,4 +122,64 @@ class GroupsRepository(
         val ids = groups.map { it.id }
         buildGroupSummaries(groups, source.expenses(ids), source.shares(ids), source.settlements(ids), userIdProvider())
     }
+
+    /**
+     * Create an equal-split group expense (voice review path). Shares are computed
+     * in minor units with the remainder assigned to the payer (app rule); returns
+     * the new expense id. Payer defaults to the signed-in user.
+     */
+    suspend fun createExpense(
+        groupId: String,
+        title: String,
+        amount: Double,
+        currency: String,
+        date: String,
+        memberIds: List<String>,
+        payerUserId: String = userIdProvider(),
+    ): Result<String> = runCatching {
+        require(amount > 0) { "Amount must be greater than zero" }
+        require(title.isNotBlank()) { "Title is required" }
+        val members = (memberIds + payerUserId).distinct()
+        require(members.isNotEmpty()) { "No members to split with" }
+        val totalCents = Math.round(amount * 100)
+        val perShare = totalCents / members.size
+        val remainder = (totalCents - perShare * members.size).toDouble() / 100.0
+        val expense = SupabaseProvider.client.postgrest["split_expenses"]
+            .insert(GroupExpenseInsert(groupId, payerUserId, title.trim(), amount, currency, date))
+            .decodeSingle<GroupExpenseIdRow>()
+        members.forEach { member ->
+            val share = perShare / 100.0 + if (member == payerUserId) remainder else 0.0
+            SupabaseProvider.client.postgrest["split_shares"].insert(
+                GroupShareInsert(expense.id, groupId, member, share, currency = currency),
+            )
+        }
+        expense.id
+    }
 }
+
+@kotlinx.serialization.Serializable
+private data class GroupExpenseIdRow(val id: String = "")
+
+@kotlinx.serialization.Serializable
+private data class GroupExpenseInsert(
+    @kotlinx.serialization.SerialName("group_id") val groupId: String,
+    @kotlinx.serialization.SerialName("payer_user_id") val payerUserId: String,
+    val title: String,
+    @kotlinx.serialization.Serializable(with = com.ezfinance.app.data.model.MoneySerializer::class)
+    val amount: Double,
+    val currency: String,
+    val date: String,
+    @kotlinx.serialization.SerialName("split_rule") val splitRule: String = "equal",
+)
+
+@kotlinx.serialization.Serializable
+private data class GroupShareInsert(
+    @kotlinx.serialization.SerialName("split_expense_id") val splitExpenseId: String,
+    @kotlinx.serialization.SerialName("group_id") val groupId: String,
+    @kotlinx.serialization.SerialName("user_id") val userId: String,
+    @kotlinx.serialization.Serializable(with = com.ezfinance.app.data.model.MoneySerializer::class)
+    val shareAmount: Double,
+    @kotlinx.serialization.Serializable(with = com.ezfinance.app.data.model.MoneySerializer::class)
+    val paidAmount: Double = 0.0,
+    val currency: String,
+)

@@ -13,6 +13,8 @@ serialization = "1.13.0"
 backdrop = "2.0.1"
 shapes = "1.2.0"
 junit = "4.13.2"
+mlkitTextRecognition = "16.0.1"
+glance = "1.2.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -33,6 +35,12 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 kyant-backdrop = { module = "io.github.kyant0:backdrop", version.ref = "backdrop" }
 kyant-shapes = { module = "io.github.kyant0:shapes", version.ref = "shapes" }
 junit = { module = "junit:junit", version.ref = "junit" }
+# ML Kit bundled Latin text recognition (model in APK, offline) - voice-scan plan §2.1
+mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version.ref = "mlkitTextRecognition" }
+# Glance widgets (plan Phase 8): core + appwidget + material3 theming
+androidx-glance = { module = "androidx.glance:glance", version.ref = "glance" }
+androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
+androidx-glance-material3 = { module = "androidx.glance:glance-material3", version.ref = "glance" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 
 [plugins]

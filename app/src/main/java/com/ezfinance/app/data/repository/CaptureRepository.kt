@@ -117,7 +117,7 @@ class CaptureRepository(
         } else {
             emptySet()
         }
-        source.listItems(userId, status).map { row ->
+        val mapped = source.listItems(userId, status).map { row ->
             val base = toCapturedItem(row)
             val item = if (status == "detected" && (base.fields.amount to row.capturedAt.take(10)) in existingAmounts) {
                 base.copy(row = base.row.copy(possibleDuplicate = true))
@@ -142,6 +142,30 @@ class CaptureRepository(
                 ),
             )
         }
+        // Dedup layer 2: a scan and an SMS/notification capture of the same payment
+        // reconcile (amount + ±5min + merchant similarity) -> both flagged possible duplicate.
+        if (status != "detected" || mapped.size < 2) return@runCatching mapped
+        fun epochOf(item: CapturedItem): Long =
+            runCatching { Instant.parse(item.row.capturedAt).toEpochMilli() }.getOrDefault(0L)
+        fun asParsed(item: CapturedItem) = ParsedCapture(
+            amount = item.fields.amount,
+            direction = item.fields.direction,
+            merchant = item.fields.merchant,
+        )
+        mapped.mapIndexed { index, item ->
+            val duplicate = mapped.indices.any { other ->
+                other != index &&
+                    com.ezfinance.app.data.capture.reconciles(
+                        asParsed(item), epochOf(item),
+                        asParsed(mapped[other]), epochOf(mapped[other]),
+                    )
+            }
+            if (duplicate && !item.row.possibleDuplicate) {
+                item.copy(row = item.row.copy(possibleDuplicate = true))
+            } else {
+                item
+            }
+        }
     }
 
     suspend fun detectedCount(): Int =
@@ -154,15 +178,26 @@ class CaptureRepository(
         body: String,
         timestampEpochMs: Long,
         parsed: ParsedCapture,
+        thumbPath: String? = null,
+        originalPath: String? = null,
+        dateIso: String? = null,
     ): Result<Unit> = runCatching {
         val userId = userIdProvider()
+        val capturedAt = dateIso?.let { iso ->
+            runCatching {
+                java.time.LocalDate.parse(iso)
+                    .atStartOfDay(java.time.ZoneId.systemDefault())
+                    .toInstant()
+                    .toString()
+            }.getOrDefault(Instant.ofEpochMilli(timestampEpochMs).toString())
+        } ?: Instant.ofEpochMilli(timestampEpochMs).toString()
         source.insertItem(
             CapturedItemRow(
                 userId = userId,
                 dedupHash = dedupHash(sender, body, timestampEpochMs),
                 source = sourceName,
                 sender = sender,
-                capturedAt = Instant.ofEpochMilli(timestampEpochMs).toString(),
+                capturedAt = capturedAt,
                 rawBody = body,
                 parsed = CapturedFields(
                     amount = parsed.amount,
@@ -172,6 +207,9 @@ class CaptureRepository(
                     currency = parsed.currency,
                     ref = parsed.ref,
                     categoryHint = parsed.categoryHint,
+                    dateStr = dateIso,
+                    thumbPath = thumbPath,
+                    originalPath = originalPath,
                 ).toJson(),
                 confidence = parsed.confidence,
                 status = "detected",

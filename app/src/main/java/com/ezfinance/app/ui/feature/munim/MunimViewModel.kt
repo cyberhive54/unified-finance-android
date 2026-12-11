@@ -97,9 +97,20 @@ class MunimViewModel(
     fun send() {
         val text = _uiState.value.input.trim()
         if (text.isEmpty() || _uiState.value.running) return
+        _uiState.update { it.copy(input = "") }
+        sendText(text)
+    }
+
+    /** Voice entry: transcript goes through the same loop as typed chat. */
+    fun sendWithText(raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty() || _uiState.value.running) return
+        sendText(text)
+    }
+
+    private fun sendText(text: String) {
         _uiState.update {
             it.copy(
-                input = "",
                 lines = it.lines + ChatLine.User(text),
                 running = true,
                 error = null,

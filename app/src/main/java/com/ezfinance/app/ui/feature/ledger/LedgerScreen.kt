@@ -26,6 +26,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -131,13 +133,25 @@ private fun LedgerRow(item: LedgerItem, selected: Boolean, onToggle: () -> Unit,
 }
 
 @Composable
-private fun EntryDrawer(state: LedgerUiState, viewModel: LedgerViewModel) {
+private fun EntryDrawer(state: LedgerUiState, viewModel: LedgerViewModel, voiceActive: Boolean = false, onSpeakAgain: () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Text(
             if ((state.drawer as? LedgerDrawer.Entry)?.id == null) "New ledger entry" else "Edit ledger entry",
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
+        if (voiceActive) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "From voice",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onSpeakAgain) { Text("Speak again") }
+            }
+            Spacer(Modifier.height(4.dp))
+        }
         Spacer(Modifier.height(12.dp))
         EZSegmentedSelector(
             options = listOf("in", "out"),
@@ -181,14 +195,14 @@ private fun BulkDeleteDrawer(state: LedgerUiState, viewModel: LedgerViewModel) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("DEPRECATION")
 @Composable
-private fun LedgerDrawerSheet(state: LedgerUiState, viewModel: LedgerViewModel) {
+private fun LedgerDrawerSheet(state: LedgerUiState, viewModel: LedgerViewModel, voiceActive: Boolean = false, onSpeakAgain: () -> Unit = {}) {
     ModalBottomSheet(
         onDismissRequest = viewModel::closeDrawer,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             when (state.drawer) {
-                is LedgerDrawer.Entry -> EntryDrawer(state, viewModel)
+                is LedgerDrawer.Entry -> EntryDrawer(state, viewModel, voiceActive, onSpeakAgain)
                 is LedgerDrawer.BulkDelete -> BulkDeleteDrawer(state, viewModel)
                 LedgerDrawer.None -> Unit
             }
@@ -197,9 +211,31 @@ private fun LedgerDrawerSheet(state: LedgerUiState, viewModel: LedgerViewModel) 
 }
 
 @Composable
-fun LedgerScreen(viewModel: LedgerViewModel, modifier: Modifier = Modifier) {
+fun LedgerScreen(
+    viewModel: LedgerViewModel,
+    modifier: Modifier = Modifier,
+    voicePrefill: com.ezfinance.app.data.capture.VoiceParse? = null,
+    onVoiceConsumed: () -> Unit = {},
+    onSpeakAgain: () -> Unit = {},
+) {
     val state by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.load() }
+    var voiceForBanner by remember { androidx.compose.runtime.mutableStateOf<com.ezfinance.app.data.capture.VoiceParse?>(null) }
+    LaunchedEffect(voicePrefill) {
+        if (voicePrefill != null) {
+            voiceForBanner = voicePrefill
+            val contactId = state.snapshot?.contacts
+                ?.firstOrNull { it.name.equals(voicePrefill.contactName, ignoreCase = true) }?.id.orEmpty()
+            viewModel.openPrefilled(
+                amount = voicePrefill.amount?.let { v -> if (v % 1.0 == 0.0) v.toLong().toString() else v.toString() }.orEmpty(),
+                direction = if (voicePrefill.direction == "in") "out" else "in",
+                contactId = contactId,
+                description = voicePrefill.merchant ?: voicePrefill.note ?: "",
+                date = voicePrefill.date.orEmpty(),
+            )
+            onVoiceConsumed()
+        }
+    }
 
     val visible = visibleItems(state.snapshot, state, state.today)
     val page = pageOf(visible, state.page, state.pageSize)
@@ -207,7 +243,7 @@ fun LedgerScreen(viewModel: LedgerViewModel, modifier: Modifier = Modifier) {
     val listState = rememberLazyListState()
     // The FAB opens a new entry (direction defaults to You Gave; the entry
     // drawer has the You Gave / You Got segmented selector).
-    RegisterScrollChrome(listState, fabLabel = "+ New entry", fabAction = { viewModel.quickAdd("in") })
+    RegisterScrollChrome(listState, fabLabel = "New entry", fabAction = { viewModel.quickAdd("in") })
 
     Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
@@ -249,6 +285,6 @@ fun LedgerScreen(viewModel: LedgerViewModel, modifier: Modifier = Modifier) {
         }
     }
 
-    if (state.drawer != LedgerDrawer.None) LedgerDrawerSheet(state, viewModel)
+    if (state.drawer != LedgerDrawer.None) LedgerDrawerSheet(state, viewModel, voiceForBanner != null, onSpeakAgain)
 }
 

@@ -4,17 +4,24 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.Telephony
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,13 +40,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import android.net.Uri
 import com.ezfinance.app.data.capture.CaptureQueue
+import com.ezfinance.app.data.capture.ScanImageIO
+import com.ezfinance.app.data.capture.processScanBitmap
 import com.ezfinance.app.data.capture.ParserRegistry
 import com.ezfinance.app.data.capture.capturedDate
 import com.ezfinance.app.data.model.NotificationRow
@@ -135,6 +147,7 @@ class InboxViewModel(
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
             drainQueue(context)
+            processSharedScans(context)
             loadNotifications()
             val accounts = accountsRepository.load().getOrNull()?.accounts
                 ?.map { it.id to it.name }.orEmpty()
@@ -222,6 +235,56 @@ class InboxViewModel(
         }
     }
 
+    /** Camera/gallery scan: decode (EXIF-aware), OCR, stage into Detected. */
+    fun scanFromUri(context: Context, uri: Uri) {
+        if (_uiState.value.isBusy) return
+        _uiState.update { it.copy(isBusy = true, progress = "Reading image…", error = null) }
+        viewModelScope.launch {
+            val bitmap = withContext(Dispatchers.IO) { ScanImageIO.decodeNormalized(context, uri) }
+            if (bitmap == null) {
+                _uiState.update { it.copy(isBusy = false, progress = null, error = "Could not read that image") }
+                return@launch
+            }
+            _uiState.update { it.copy(progress = "Scanning text…") }
+            processScanBitmap(context, capture, bitmap, System.currentTimeMillis()).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(isBusy = false, progress = null, message = "Scanned — review it in Detected.") }
+                    load(context)
+                },
+                onFailure = { e ->
+                    _uiState.update { it.copy(isBusy = false, progress = null, error = e.message ?: "Scan failed") }
+                },
+            )
+        }
+    }
+
+    /** Drain shared-screenshot files left by ShareActivity when it had no session yet. */
+    private suspend fun processSharedScans(context: Context) {
+        val dir = java.io.File(context.cacheDir, "shared_scan")
+        val files = dir.listFiles()?.sortedBy { it.name }.orEmpty()
+        var failures = 0
+        files.forEach { file ->
+            val bitmap = withContext(Dispatchers.IO) { ScanImageIO.decodeNormalizedFile(file) }
+            if (bitmap == null) {
+                failures++
+                file.delete()
+                return@forEach
+            }
+            processScanBitmap(context, capture, bitmap, file.name.removePrefix("shared_").removeSuffix(".jpg").toLongOrNull() ?: System.currentTimeMillis())
+                .onFailure { failures++ }
+            file.delete()
+        }
+        if (failures > 0) {
+            _uiState.update { it.copy(error = "$failures shared image(s) could not be read") }
+        }
+    }
+
+    private fun deleteScanFiles(item: CapturedItem) {
+        listOfNotNull(item.fields.thumbPath, item.fields.originalPath).forEach { path ->
+            runCatching { java.io.File(path).delete() }
+        }
+    }
+
     fun toggleSelected(id: String) = _uiState.update {
         it.copy(selectedIds = if (id in it.selectedIds) it.selectedIds - id else it.selectedIds + id)
     }
@@ -278,6 +341,7 @@ class InboxViewModel(
                 date = date,
             ).fold(
                 onSuccess = {
+                    deleteScanFiles(item)
                     _uiState.update { it.copy(isBusy = false, editingId = null, message = "Added.") }
                     load(context)
                 },
@@ -316,7 +380,7 @@ class InboxViewModel(
                     amount = item.fields.amount,
                     date = item.row.capturedAt.take(10),
                 ).fold(
-                    onSuccess = { added++ },
+                    onSuccess = { added++; deleteScanFiles(item) },
                     onFailure = { failure = it.message },
                 )
                 if (failure != null) break
@@ -338,6 +402,7 @@ class InboxViewModel(
         viewModelScope.launch {
             capture.dismiss(item.row.id).fold(
                 onSuccess = {
+                    deleteScanFiles(item)
                     _uiState.update { it.copy(isBusy = false) }
                     load(context)
                 },
@@ -351,14 +416,32 @@ fun hasSmsPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
 
 /** Inbox (AutoCapture): confirm-each staging. Nothing posts until the user taps Add. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun InboxScreen(
     viewModel: InboxViewModel = androidx.lifecycle.viewmodel.compose.viewModel { InboxViewModel() },
     modifier: Modifier = Modifier,
+    scanRequestVersion: Int = 0,
+    onScanRequestConsumed: () -> Unit = {},
+    onSaveAsBill: (CapturedItem) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val smsGranted = remember { hasSmsPermission(context) }
+    var showScanPicker by remember { mutableStateOf(false) }
+    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        if (success) cameraUri?.let { viewModel.scanFromUri(context, it) }
+    }
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) viewModel.scanFromUri(context, uri)
+    }
+    LaunchedEffect(scanRequestVersion) {
+        if (scanRequestVersion > 0) {
+            showScanPicker = true
+            onScanRequestConsumed()
+        }
+    }
     LaunchedEffect(Unit) { viewModel.load(context) }
     val listState = rememberLazyListState()
     RegisterScrollChrome(listState)
@@ -384,6 +467,12 @@ fun InboxScreen(
                         modifier = Modifier.weight(1f),
                     )
                 }
+                EZButton(
+                    "Scan",
+                    onClick = { showScanPicker = true },
+                    enabled = !state.isBusy,
+                    modifier = Modifier.weight(1f),
+                )
                 if (state.selectedIds.isNotEmpty()) {
                     EZButton(
                         "Add selected (${state.selectedIds.size})",
@@ -431,6 +520,7 @@ fun InboxScreen(
                         state = state,
                         viewModel = viewModel,
                         onChanged = { viewModel.load(context) },
+                        onSaveAsBill = { onSaveAsBill(item) },
                     )
                 }
                 if (state.tab == "detected" && state.notifications.isNotEmpty()) {
@@ -490,6 +580,48 @@ fun InboxScreen(
             EZErrorState(message = "Could not load inbox.", onRetry = { viewModel.load(context) })
         }
     }
+    if (showScanPicker) {
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { showScanPicker = false },
+            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    "Scan to add",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                EZButton(
+                    "Take photo",
+                    onClick = {
+                        showScanPicker = false
+                        val dir = java.io.File(context.cacheDir, "scan_images").apply { mkdirs() }
+                        val file = java.io.File(dir, "capture_${System.currentTimeMillis()}.jpg")
+                        val uri = androidx.core.content.FileProvider.getUriForFile(
+                            context,
+                            context.packageName + ".fileprovider",
+                            file,
+                        )
+                        cameraUri = uri
+                        cameraLauncher.launch(uri)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                EZButton(
+                    "Choose from gallery",
+                    onClick = {
+                        showScanPicker = false
+                        galleryLauncher.launch("image/*")
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(4.dp))
+            }
+        }
+    }
 }
 
 @Composable
@@ -498,6 +630,7 @@ private fun DetectedCard(
     state: InboxUiState,
     viewModel: InboxViewModel,
     onChanged: () -> Unit,
+    onSaveAsBill: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val fields = item.fields
@@ -505,6 +638,19 @@ private fun DetectedCard(
     val editing = state.editingId == item.row.id
     EZCard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val thumb = item.fields.thumbPath?.let { path ->
+                remember(path) { runCatching { BitmapFactory.decodeFile(path) }.getOrNull() }
+            }
+            if (thumb != null) {
+                Image(
+                    thumb.asImageBitmap(),
+                    contentDescription = "Scanned image",
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(10.dp)),
+                )
+                Spacer(Modifier.width(8.dp))
+            }
             if (state.tab == "detected") {
                 Checkbox(
                     checked = item.row.id in state.selectedIds,
@@ -574,6 +720,9 @@ private fun DetectedCard(
                     EZButton("Add", onClick = { viewModel.quickAdd(item, context) }, enabled = !state.isBusy, modifier = Modifier.weight(1f))
                     TextButton(onClick = { viewModel.startEdit(item) }, enabled = !state.isBusy) { Text("Edit") }
                     TextButton(onClick = { viewModel.dismiss(item, context) }, enabled = !state.isBusy) { Text("Dismiss") }
+                    if (item.row.source == "scan") {
+                        TextButton(onClick = { onSaveAsBill() }, enabled = !state.isBusy) { Text("Save as bill") }
+                    }
                 }
             }
         }

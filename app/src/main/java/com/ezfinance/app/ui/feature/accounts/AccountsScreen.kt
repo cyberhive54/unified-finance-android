@@ -76,7 +76,7 @@ fun AccountsScreen(viewModel: AccountsViewModel, modifier: Modifier = Modifier) 
     val state by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.load() }
     val listState = rememberLazyListState()
-    RegisterScrollChrome(listState, fabLabel = "+ Add account", fabAction = { viewModel.openCreate() })
+    RegisterScrollChrome(listState, fabLabel = "Add account", fabAction = { viewModel.openCreate() })
 
     Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 

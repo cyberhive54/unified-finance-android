@@ -100,6 +100,13 @@ class BillsViewModel(
             ledgerEntryId = "", notes = "", formError = null,
         )
     }
+    /** Scan prefill: opens the create drawer with parsed fields; uploads the image when provided. */
+    fun openPrefilled(amount: String, date: String, notes: String, imageBytes: ByteArray? = null, mime: String = "image/jpeg") {
+        openCreate()
+        _uiState.update { it.copy(amount = amount, billDate = date, notes = notes) }
+        if (imageBytes != null) uploadImage(imageBytes, mime)
+    }
+
     fun openView(id: String) = _uiState.update { it.copy(drawer = BillDrawer.View(id)) }
     fun openDelete(id: String) = _uiState.update { it.copy(drawer = BillDrawer.Delete(id), reason = "") }
     fun closeDrawer() = _uiState.update { it.copy(drawer = BillDrawer.None, formError = null) }

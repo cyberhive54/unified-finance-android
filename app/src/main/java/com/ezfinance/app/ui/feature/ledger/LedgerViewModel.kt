@@ -142,6 +142,22 @@ class LedgerViewModel(private val repository: LedgerRepository) : ViewModel() {
             formError = null,
         )
     }
+    /** Voice/scan prefill: opens the existing entry drawer with parsed fields (all editable). */
+    fun openPrefilled(amount: String, direction: String, contactId: String, description: String, date: String) {
+        _uiState.update {
+            it.copy(
+                drawer = LedgerDrawer.Entry(null),
+                direction = direction,
+                amount = amount,
+                contactId = contactId,
+                date = date,
+                description = description,
+                notes = "",
+                formError = null,
+            )
+        }
+    }
+
     fun openBulkDelete() = _uiState.update {
         it.copy(drawer = LedgerDrawer.BulkDelete(it.selected), reason = "", formError = null)
     }
