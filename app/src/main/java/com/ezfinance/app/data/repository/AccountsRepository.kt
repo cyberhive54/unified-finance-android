@@ -104,12 +104,19 @@ class AccountsRepository(
 
     private fun userId(): String = userIdProvider()
 
-    suspend fun load(): Result<AccountsSnapshot> = runCatching {
+    suspend fun load(): Result<AccountsSnapshot> {
+        val cacheable = source::class.java.name.contains("Supabase")
+        val uid = runCatching { userIdProvider() }.getOrNull() ?: "anon"
+        return RepoCache.cached(cacheable, "accounts:$uid") { loadUncached() }
+    }
+
+    private suspend fun loadUncached(): Result<AccountsSnapshot> = runCatching {
         val id = userId()
         buildAccountsSnapshot(source.listAccounts(id), source.listPersonalEntries(id))
     }
 
     suspend fun create(input: AccountInput): Result<Account> = runCatching {
+        RepoCache.invalidateAll()
         validateAccountInput(input.name, input.type, input.currency)?.let { error(it) }
         val row = source.createAccount(
             AccountInsert(

@@ -248,12 +248,19 @@ class GoalsRepository(
     private val todayProvider: () -> String = { LocalDate.now().toString() },
 ) {
 
-    suspend fun load(): Result<GoalsSnapshot> = runCatching {
+    suspend fun load(): Result<GoalsSnapshot> {
+        val cacheable = source::class.java.name.contains("Supabase")
+        val uid = runCatching { userIdProvider() }.getOrNull() ?: "anon"
+        return RepoCache.cached(cacheable, "goals:$uid") { loadUncached() }
+    }
+
+    private suspend fun loadUncached(): Result<GoalsSnapshot> = runCatching {
         val id = userIdProvider()
         buildGoalsSnapshot(source.listGoals(id), source.listLogs(id), source.listPriorities(id), todayProvider())
     }
 
     suspend fun create(input: GoalInput): Result<GoalItem> = runCatching {
+        RepoCache.invalidateAll()
         validateGoalInput(input)?.let { error(it) }
         val userId = userIdProvider()
         val status = sanitizeStatus(input.status)
@@ -283,6 +290,7 @@ class GoalsRepository(
     }
 
     suspend fun update(id: String, input: GoalInput): Result<GoalItem> = runCatching {
+        RepoCache.invalidateAll()
         validateGoalInput(input)?.let { error(it) }
         val userId = userIdProvider()
         val goal = source.listGoals(userId).firstOrNull { it.id == id && it.deletedAt == null }
@@ -324,6 +332,7 @@ class GoalsRepository(
         transactionId: String? = null,
         date: String? = null,
     ): Result<GoalItem> = runCatching {
+        RepoCache.invalidateAll()
         validateContribution(amount)?.let { error(it) }
         val userId = userIdProvider()
         val goal = source.listGoals(userId).firstOrNull { it.id == id && it.deletedAt == null }
@@ -351,6 +360,7 @@ class GoalsRepository(
 
     /** Pause is log-only: the canonical goals table has no paused column. */
     suspend fun setPaused(id: String, paused: Boolean): Result<Unit> = runCatching {
+        RepoCache.invalidateAll()
         val userId = userIdProvider()
         source.insertLog(
             GoalLogInsert(
@@ -363,6 +373,7 @@ class GoalsRepository(
     }
 
     suspend fun setStatus(id: String, status: String): Result<GoalItem> = runCatching {
+        RepoCache.invalidateAll()
         val value = sanitizeStatus(status)
         val userId = userIdProvider()
         val updated = source.updateStatus(userId, id, GoalStatusUpdate(value, nowProvider()))
@@ -383,6 +394,7 @@ class GoalsRepository(
 
     /** Soft delete also unlinks canonical goalAllocations from affected ledger entries. */
     suspend fun softDelete(id: String): Result<Unit> = runCatching {
+        RepoCache.invalidateAll()
         val userId = userIdProvider()
         val linked = source.listEntries(userId).filter { goalAllocationsFrom(it).any { allocation -> allocation.goalId == id } }
         for (entry in linked) {

@@ -90,7 +90,13 @@ class ActivityRepository(
     },
     private val now: () -> String = { Instant.now().toString() },
 ) {
-    suspend fun loadNotifications(): Result<List<NotificationRow>> = runCatching {
+    suspend fun loadNotifications(): Result<List<NotificationRow>> {
+        val cacheable = source::class.java.name.contains("Supabase")
+        val uid = runCatching { userIdProvider() }.getOrNull() ?: "anon"
+        return RepoCache.cached(cacheable, "notifications:$uid") { loadNotificationsUncached() }
+    }
+
+    private suspend fun loadNotificationsUncached(): Result<List<NotificationRow>> = runCatching {
         sortNotifications(source.notifications(userIdProvider()))
     }
 
@@ -98,17 +104,25 @@ class ActivityRepository(
         runCatching { unreadCount(source.notifications(userIdProvider())) }.getOrDefault(0)
 
     suspend fun markRead(id: String): Result<Unit> = runCatching {
+        RepoCache.invalidateAll()
         source.markNotificationRead(userIdProvider(), id, now())
     }
 
     suspend fun markAllRead(ids: List<String>): Result<Unit> = runCatching {
+        RepoCache.invalidateAll()
         val userId = userIdProvider()
         val at = now()
         ids.forEach { source.markNotificationRead(userId, it, at) }
     }
 
     /** Full audit feed; with [groupId], only that group's events (RLS also enforces membership). */
-    suspend fun loadActivity(groupId: String? = null): Result<ActivityFeed> = runCatching {
+    suspend fun loadActivity(groupId: String? = null): Result<ActivityFeed> {
+        val cacheable = source::class.java.name.contains("Supabase")
+        val uid = runCatching { userIdProvider() }.getOrNull() ?: "anon"
+        return RepoCache.cached(cacheable, "activity:$uid:$groupId") { loadActivityUncached(groupId) }
+    }
+
+    private suspend fun loadActivityUncached(groupId: String? = null): Result<ActivityFeed> = runCatching {
         buildActivityFeed(source.activity(userIdProvider(), groupId))
     }
 }

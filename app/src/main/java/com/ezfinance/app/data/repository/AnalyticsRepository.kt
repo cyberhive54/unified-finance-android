@@ -170,7 +170,13 @@ class AnalyticsRepository(
     },
     private val anchorProvider: () -> LocalDate = { LocalDate.now().withDayOfMonth(1) },
 ) {
-    suspend fun load(anchor: LocalDate? = null): Result<AnalyticsResult> = runCatching {
+    suspend fun load(anchor: LocalDate? = null): Result<AnalyticsResult> {
+        val cacheable = source::class.java.name.contains("Supabase")
+        val uid = runCatching { userIdProvider() }.getOrNull() ?: "anon"
+        return RepoCache.cached(cacheable, "analytics:$uid:$anchor") { loadUncached(anchor) }
+    }
+
+    private suspend fun loadUncached(anchor: LocalDate? = null): Result<AnalyticsResult> = runCatching {
         val id = userIdProvider()
         buildAnalytics(source.listEntries(id), source.listCategories(id), source.listAccounts(id), anchor ?: anchorProvider())
     }

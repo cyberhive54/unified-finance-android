@@ -165,7 +165,13 @@ class TransactionsRepository(
     },
 ) {
 
-    suspend fun load(): Result<TransactionsSnapshot> = runCatching {
+    suspend fun load(): Result<TransactionsSnapshot> {
+        val cacheable = source::class.java.name.contains("Supabase")
+        val uid = runCatching { userIdProvider() }.getOrNull() ?: "anon"
+        return RepoCache.cached(cacheable, "transactions:$uid") { loadUncached() }
+    }
+
+    private suspend fun loadUncached(): Result<TransactionsSnapshot> = runCatching {
         val id = userIdProvider()
         TransactionsSnapshot(
             items = buildTransactionItems(source.listEntries(id), source.listAttachmentRefs(id)),
@@ -175,6 +181,7 @@ class TransactionsRepository(
     }
 
     suspend fun create(input: TransactionInput): Result<TransactionItem> = runCatching {
+        RepoCache.invalidateAll()
         validateTransactionInput(input.description, input.amount, input.accountId, input.date)
             ?.let { error(it) }
         val id = userIdProvider()
@@ -202,6 +209,7 @@ class TransactionsRepository(
 
     /** Soft delete (deleted_at) — the only delete path; used by Munim gated tools + undo. */
     suspend fun softDelete(id: String): Result<Unit> = runCatching {
+        RepoCache.invalidateAll()
         val userId = userIdProvider()
         SupabaseProvider.client.postgrest["ledger_entries"].update(
             DeletedAtUpdate(java.time.Instant.now().toString()),
@@ -227,6 +235,7 @@ class TransactionsRepository(
 
     /** Full-row edit through the same validators/FX rules as [create]. */
     suspend fun update(id: String, input: TransactionInput): Result<Unit> = runCatching {
+        RepoCache.invalidateAll()
         validateTransactionInput(input.description, input.amount, input.accountId, input.date)
             ?.let { error(it) }
         val userId = userIdProvider()

@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import com.ezfinance.app.data.SupabaseProvider
 import com.ezfinance.app.ui.feature.auth.AuthGuard
@@ -92,6 +93,12 @@ class MainActivity : ComponentActivity() {
         render(intent)
     }
 
+    // setContent must run exactly once: calling it again on every onNewIntent
+    // (launcher relaunch from Recents/Home) recreated the NavHost, losing the
+    // back stack and forcing every screen to reload from scratch.
+    private var contentRendered = false
+    private val authScreenState = mutableStateOf(AuthScreen.SIGN_IN)
+
     private fun render(intent: Intent) {
         SupabaseProvider.handleDeeplink(intent)
         DeepLinkHolder.offer(intent.dataString)
@@ -101,14 +108,20 @@ class MainActivity : ComponentActivity() {
         val isResetLink = intent.data?.scheme == "ezfinance" &&
             intent.data?.host == "auth" &&
             intent.data?.path == "/reset"
+        if (isResetLink) {
+            authScreenState.value = AuthScreen.RESET
+        }
+        if (contentRendered) return
+        contentRendered = true
 
         setContent {
             val context = this@MainActivity
             val themeStore = remember { ThemeStore(context) }
             val preferences by themeStore.preferences.collectAsState(ThemePreferences())
+            val authScreen by authScreenState
 
             EZFinanceTheme(preferences = preferences) {
-                AuthGuard(initialScreen = if (isResetLink) AuthScreen.RESET else AuthScreen.SIGN_IN) {
+                AuthGuard(initialScreen = authScreen) {
                     AppNavHost()
                 }
             }

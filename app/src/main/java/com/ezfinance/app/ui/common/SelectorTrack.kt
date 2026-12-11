@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -71,6 +72,9 @@ fun <T> SelectorTrack(
         LazyRow(
             state = state,
             modifier = Modifier.height(32.dp),
+            // End padding keeps first/last pills clear of the capsule's rounded
+            // clip corners at both scroll limits (were partially clipped/taps lost).
+            contentPadding = PaddingValues(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             itemsIndexed(options, key = { index, option -> "${index}_${option.hashCode()}" }) { index, option ->

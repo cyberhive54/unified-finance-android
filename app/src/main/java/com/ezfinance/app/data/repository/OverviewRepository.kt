@@ -210,7 +210,13 @@ class OverviewRepository(
     },
     private val todayProvider: () -> String = { java.time.LocalDate.now().toString() },
 ) {
-    suspend fun load(): Result<OverviewSnapshot> = runCatching {
+    suspend fun load(): Result<OverviewSnapshot> {
+        val cacheable = source::class.java.name.contains("Supabase")
+        val uid = runCatching { userIdProvider() }.getOrNull() ?: "anon"
+        return RepoCache.cached(cacheable, "overview:$uid") { loadUncached() }
+    }
+
+    private suspend fun loadUncached(): Result<OverviewSnapshot> = runCatching {
         val userId = userIdProvider()
         val groups = source.groups()
         val groupIds = groups.map { it.id }

@@ -93,6 +93,17 @@ class ReportsRepository(
         customFrom: String? = null,
         customTo: String? = null,
         displayCurrency: String = "USD",
+    ): Result<ReportsSnapshot> {
+        val cacheable = source::class.java.name.contains("Supabase")
+        val uid = runCatching { userIdProvider() }.getOrNull() ?: "anon"
+        return RepoCache.cached(cacheable, "reports:$uid:$preset:$customFrom:$customTo:$displayCurrency") { loadUncached(preset, customFrom, customTo, displayCurrency) }
+    }
+
+    private suspend fun loadUncached(
+        preset: DatePreset,
+        customFrom: String? = null,
+        customTo: String? = null,
+        displayCurrency: String = "USD",
     ): Result<ReportsSnapshot> = runCatching {
         val userId = userIdProvider()
         val range = resolveDateRange(preset, todayProvider(), customFrom, customTo)

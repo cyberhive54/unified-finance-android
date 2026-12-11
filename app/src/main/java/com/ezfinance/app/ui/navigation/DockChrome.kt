@@ -377,9 +377,10 @@ fun MunimEdgeLayer(
                                     )
                                 }
                                 if (activate) onActivate()
-                            } else {
-                                down.consume()
                             }
+                            // No consume on plain taps: the 12dp edge strips overlay the
+                            // first/last dock slots, and consuming the down event here
+                            // cancelled their Pressable taps (dead first/last slots).
                         }
                     },
             ) {

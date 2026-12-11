@@ -259,12 +259,19 @@ class BudgetRepository(
     private val todayProvider: () -> String = { LocalDate.now().toString() },
 ) {
 
-    suspend fun load(): Result<BudgetSnapshot> = runCatching {
+    suspend fun load(): Result<BudgetSnapshot> {
+        val cacheable = source::class.java.name.contains("Supabase")
+        val uid = runCatching { userIdProvider() }.getOrNull() ?: "anon"
+        return RepoCache.cached(cacheable, "budget:$uid") { loadUncached() }
+    }
+
+    private suspend fun loadUncached(): Result<BudgetSnapshot> = runCatching {
         val id = userIdProvider()
         buildBudgetSnapshot(source.listBudgets(id), source.listLogs(id), source.listPersonalEntries(id), todayProvider())
     }
 
     suspend fun create(input: BudgetInput): Result<BudgetItem> = runCatching {
+        RepoCache.invalidateAll()
         validateBudgetInput(input)?.let { error(it) }
         val id = userIdProvider()
         val row = source.insertBudget(
@@ -296,6 +303,7 @@ class BudgetRepository(
     }
 
     suspend fun update(id: String, input: BudgetInput): Result<BudgetItem> = runCatching {
+        RepoCache.invalidateAll()
         validateBudgetInput(input)?.let { error(it) }
         val userId = userIdProvider()
         val budget = source.listBudgets(userId).firstOrNull { it.id == id && it.deletedAt == null }
@@ -330,6 +338,7 @@ class BudgetRepository(
     }
 
     suspend fun softDelete(id: String): Result<Unit> = runCatching {
+        RepoCache.invalidateAll()
         val userId = userIdProvider()
         val now = nowProvider()
         source.softDelete(userId, id, BudgetLifecycleUpdate(deletedAt = now, isActive = false, updatedAt = now))

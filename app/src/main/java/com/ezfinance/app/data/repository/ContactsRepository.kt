@@ -257,7 +257,13 @@ class ContactsRepository(
     },
     private val nowProvider: () -> String = { Instant.now().toString() },
 ) {
-    suspend fun load(): Result<ContactsSnapshot> = runCatching {
+    suspend fun load(): Result<ContactsSnapshot> {
+        val cacheable = source::class.java.name.contains("Supabase")
+        val uid = runCatching { userIdProvider() }.getOrNull() ?: "anon"
+        return RepoCache.cached(cacheable, "contacts:$uid") { loadUncached() }
+    }
+
+    private suspend fun loadUncached(): Result<ContactsSnapshot> = runCatching {
         val userId = userIdProvider()
         val entries = source.listEntries(userId)
         val deletedIds = source.listActivities(userId)
@@ -280,6 +286,7 @@ class ContactsRepository(
     }
 
     suspend fun create(input: ContactInput): Result<ContactSummary> = runCatching {
+        RepoCache.invalidateAll()
         val userId = userIdProvider()
         val created = source.insertContact(input.toInsert(userId))
         source.insertActivity(
@@ -294,6 +301,7 @@ class ContactsRepository(
     }
 
     suspend fun update(id: String, input: ContactInput): Result<ContactSummary> = runCatching {
+        RepoCache.invalidateAll()
         val userId = userIdProvider()
         val updated = source.updateContact(
             userId,
@@ -318,6 +326,7 @@ class ContactsRepository(
 
     /** One audit row, no hard delete; linked entries keep their amounts and dates. */
     suspend fun softDelete(id: String, reason: String): Result<Unit> = runCatching {
+        RepoCache.invalidateAll()
         val userId = userIdProvider()
         val linked = source.listEntries(userId).filter { it.contactId == id }
         source.insertActivity(
@@ -348,6 +357,7 @@ class ContactsRepository(
         mime: String,
         module: String = "ledger-contacts",
     ): Result<String> = runCatching {
+        RepoCache.invalidateAll()
         val signature = signUpload(mime, bytes.size, module).getOrThrow()
         require(signature.cloudName.matches(Regex("[A-Za-z0-9_-]+"))) { "Invalid Cloudinary cloud name" }
         val boundary = "----EZfinanceUploadBoundary"

@@ -102,7 +102,13 @@ class CaptureRepository(
         SupabaseProvider.client.auth.currentUserOrNull()?.id ?: error("Sign in to use Inbox")
     },
 ) {
-    suspend fun load(status: String): Result<List<CapturedItem>> = runCatching {
+    suspend fun load(status: String): Result<List<CapturedItem>> {
+        val cacheable = source::class.java.name.contains("Supabase")
+        val uid = runCatching { userIdProvider() }.getOrNull() ?: "anon"
+        return RepoCache.cached(cacheable, "capture:$uid:$status") { loadUncached(status) }
+    }
+
+    private suspend fun loadUncached(status: String): Result<List<CapturedItem>> = runCatching {
         val userId = userIdProvider()
         val rules = runCatching { source.listRules(userId) }.getOrDefault(emptyList())
         val parsedRules = rules.map {
@@ -182,6 +188,7 @@ class CaptureRepository(
         originalPath: String? = null,
         dateIso: String? = null,
     ): Result<Unit> = runCatching {
+        RepoCache.invalidateAll()
         val userId = userIdProvider()
         val capturedAt = dateIso?.let { iso ->
             runCatching {
@@ -223,6 +230,7 @@ class CaptureRepository(
      * raw body. Returns the created transaction id.
      */
     suspend fun add(item: CapturedItem, accountId: String, category: String?, direction: String, amount: Double, date: String): Result<String> = runCatching {
+        RepoCache.invalidateAll()
         val description = item.fields.merchant?.takeIf { it.isNotBlank() } ?: "Payment"
         val notes = buildList {
             category?.takeIf { it.isNotBlank() }?.let { add("AutoCapture category: $it") }
@@ -263,6 +271,7 @@ class CaptureRepository(
     }
 
     suspend fun dismiss(id: String): Result<Unit> = runCatching {
+        RepoCache.invalidateAll()
         source.updateStatus(
             userIdProvider(),
             id,

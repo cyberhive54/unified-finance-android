@@ -117,7 +117,13 @@ class GroupsRepository(
         SupabaseProvider.client.auth.currentUserOrNull()?.id ?: error("Sign in to view groups")
     },
 ) {
-    suspend fun load(): Result<List<GroupSummary>> = runCatching {
+    suspend fun load(): Result<List<GroupSummary>> {
+        val cacheable = source::class.java.name.contains("Supabase")
+        val uid = runCatching { userIdProvider() }.getOrNull() ?: "anon"
+        return RepoCache.cached(cacheable, "groups:$uid") { loadUncached() }
+    }
+
+    private suspend fun loadUncached(): Result<List<GroupSummary>> = runCatching {
         val groups = source.groups()
         val ids = groups.map { it.id }
         buildGroupSummaries(groups, source.expenses(ids), source.shares(ids), source.settlements(ids), userIdProvider())

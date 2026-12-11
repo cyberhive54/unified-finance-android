@@ -93,7 +93,13 @@ class BillsRepository(
     },
     private val nowProvider: () -> String = { Instant.now().toString() },
 ) {
-    suspend fun load(): Result<List<BillRow>> = runCatching {
+    suspend fun load(): Result<List<BillRow>> {
+        val cacheable = source::class.java.name.contains("Supabase")
+        val uid = runCatching { userIdProvider() }.getOrNull() ?: "anon"
+        return RepoCache.cached(cacheable, "bills:$uid") { loadUncached() }
+    }
+
+    private suspend fun loadUncached(): Result<List<BillRow>> = runCatching {
         val userId = userIdProvider()
         val deleted = source.listActivity(userId)
             .filter { it.kind == "bill_deleted" }
@@ -103,6 +109,7 @@ class BillsRepository(
     }
 
     suspend fun create(input: BillInput): Result<BillRow> = runCatching {
+        RepoCache.invalidateAll()
         validateBill(input)?.let { error(it) }
         val userId = userIdProvider()
         val publicId = input.imageUrl.substringAfterLast('/').substringBefore('?')
@@ -139,6 +146,7 @@ class BillsRepository(
 
     /** Signature comes from the hosted web app; bytes go directly to Cloudinary. */
     suspend fun uploadImage(bytes: ByteArray, mime: String): Result<BillUpload> = runCatching {
+        RepoCache.invalidateAll()
         val bridge = signer ?: error("Attachments signer is not configured")
         val signature: SignerResponse = bridge.sign(billSignerRequest(mime, bytes.size)).getOrThrow()
         require(signature.cloudName.matches(Regex("[A-Za-z0-9_-]+"))) { "Invalid Cloudinary cloud name" }
@@ -173,6 +181,7 @@ class BillsRepository(
 
     /** One audit row; no hard delete; attachment metadata is left untouched. */
     suspend fun softDelete(id: String, reason: String): Result<Unit> = runCatching {
+        RepoCache.invalidateAll()
         val userId = userIdProvider()
         val now = nowProvider()
         source.insertActivity(

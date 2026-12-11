@@ -236,7 +236,13 @@ class LedgerRepository(
     },
     private val nowProvider: () -> String = { Instant.now().toString() },
 ) {
-    suspend fun load(): Result<LedgerSnapshot> = runCatching {
+    suspend fun load(): Result<LedgerSnapshot> {
+        val cacheable = source::class.java.name.contains("Supabase")
+        val uid = runCatching { userIdProvider() }.getOrNull() ?: "anon"
+        return RepoCache.cached(cacheable, "ledger:$uid") { loadUncached() }
+    }
+
+    private suspend fun loadUncached(): Result<LedgerSnapshot> = runCatching {
         val userId = userIdProvider()
         val rows = source.listEntries(userId)
         val contacts = source.listContacts(userId)
@@ -253,6 +259,7 @@ class LedgerRepository(
     }
 
     suspend fun create(input: LedgerInput): Result<LedgerItem> = runCatching {
+        RepoCache.invalidateAll()
         validateLedgerInput(input)?.let { error(it) }
         val userId = userIdProvider()
         val rate = pickRate(source.listRates(userId, "USD", input.date), "USD")
@@ -282,6 +289,7 @@ class LedgerRepository(
     }
 
     suspend fun update(id: String, input: LedgerInput): Result<LedgerItem> = runCatching {
+        RepoCache.invalidateAll()
         validateLedgerInput(input)?.let { error(it) }
         val userId = userIdProvider()
         val existing = source.listEntries(userId).firstOrNull { it.id == id && it.deletedAt == null }
@@ -331,6 +339,7 @@ class LedgerRepository(
     }
 
     suspend fun softDelete(ids: List<String>, reason: String): Result<Unit> = runCatching {
+        RepoCache.invalidateAll()
         if (ids.isEmpty()) return@runCatching
         val userId = userIdProvider()
         val now = nowProvider()
