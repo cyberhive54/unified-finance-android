@@ -69,6 +69,24 @@ class RoutesTest {
     }
 
     @Test
+    fun `settings subroutes are settings routes with labels`() {
+        assertTrue(isSettingsRoute(Routes.SETTINGS))
+        assertTrue(isSettingsRoute(Routes.SETTINGS_PROFILE))
+        assertTrue(isSettingsRoute(Routes.SETTINGS_EXCHANGE))
+        assertFalse(isSettingsRoute(Routes.OVERVIEW))
+        assertFalse(isSettingsRoute("settingsx"))
+        assertEquals("Profile", Routes.label(Routes.SETTINGS_PROFILE))
+        assertEquals("Exchange rates", Routes.label(Routes.SETTINGS_EXCHANGE))
+        assertEquals("Dock & Munim edges", Routes.label(Routes.SETTINGS_DOCK))
+        // Subroutes live under the settings root but stay out of the hub graph.
+        assertEquals(16, Routes.all.size)
+        assertEquals(
+            Routes.SETTINGS_FORMATTING,
+            singlePathNavigate(Routes.SETTINGS, Routes.SETTINGS_FORMATTING),
+        )
+    }
+
+    @Test
     fun `every overview card is navigable or explicitly informational`() {
         val cards = com.ezfinance.app.ui.feature.overview.OverviewCards
         assertTrue(cards.navigableRoutes.isNotEmpty())

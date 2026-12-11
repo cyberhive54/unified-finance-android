@@ -44,13 +44,9 @@ object OverviewCards {
     val informational: List<String> = listOf("Net savings", "Recent activity")
 }
 
-private fun money(values: Map<String, Double>): String = if (values.isEmpty()) {
-    "—"
-} else {
-    values.entries.sortedBy { it.key }.joinToString(" · ") { (currency, amount) ->
-        String.format(Locale.US, "%s %,.2f", currency, amount)
-    }
-}
+@Composable
+private fun money(values: Map<String, Double>): String =
+    com.ezfinance.app.ui.common.money(values, com.ezfinance.app.ui.common.LocalFormatPreferences.current)
 
 @Composable
 private fun KpiCard(

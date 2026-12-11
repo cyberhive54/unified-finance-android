@@ -111,7 +111,7 @@ private fun LedgerRow(item: LedgerItem, selected: Boolean, onToggle: () -> Unit,
             Checkbox(checked = selected, onCheckedChange = { onToggle() })
             Column(Modifier.weight(1f)) {
                 Text(item.contactName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                Text(item.row.date, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(com.ezfinance.app.ui.common.formatDateIso(item.row.date, com.ezfinance.app.ui.common.LocalFormatPreferences.current), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (item.hasBill) {
                 Text("Bill", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

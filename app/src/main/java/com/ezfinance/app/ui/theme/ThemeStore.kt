@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import com.ezfinance.app.ui.common.FormatPreferences
 import kotlinx.coroutines.flow.map
 
 private val Context.themeDataStore: DataStore<Preferences> by preferencesDataStore(name = "ezfinance_theme")
@@ -37,6 +38,12 @@ data class ThemePreferences(
     val munimEdgeHeightDp: Float = 60f,
     val munimEdgeLeftEnabled: Boolean = true,
     val munimEdgeRightEnabled: Boolean = true,
+    /** Formatting prefs: local cache of the DB settings row (web parity, step 35). */
+    val defaultCurrency: String = "USD",
+    val numberLocale: String = "en-US",
+    val dateFormat: String = "locale",
+    val weekStart: Int = 1,
+    val timezone: String = "UTC",
 )
 
 enum class DockMaterial(val label: String) {
@@ -91,6 +98,11 @@ private object Keys {
     val MUNIM_EDGE_HEIGHT = floatPreferencesKey("munim_edge_height_dp")
     val MUNIM_EDGE_LEFT = booleanPreferencesKey("munim_edge_left")
     val MUNIM_EDGE_RIGHT = booleanPreferencesKey("munim_edge_right")
+    val FMT_CURRENCY = stringPreferencesKey("fmt_currency")
+    val FMT_NUMBER_LOCALE = stringPreferencesKey("fmt_number_locale")
+    val FMT_DATE_FORMAT = stringPreferencesKey("fmt_date_format")
+    val FMT_WEEK_START = intPreferencesKey("fmt_week_start")
+    val FMT_TIMEZONE = stringPreferencesKey("fmt_timezone")
 }
 
 /** Single owner of persisted theme state; no second state container. */
@@ -113,6 +125,11 @@ class ThemeStore(private val context: Context) {
             munimEdgeHeightDp = clampMunimHeightDp(prefs[Keys.MUNIM_EDGE_HEIGHT] ?: 60f),
             munimEdgeLeftEnabled = prefs[Keys.MUNIM_EDGE_LEFT] ?: true,
             munimEdgeRightEnabled = prefs[Keys.MUNIM_EDGE_RIGHT] ?: true,
+            defaultCurrency = prefs[Keys.FMT_CURRENCY] ?: "USD",
+            numberLocale = prefs[Keys.FMT_NUMBER_LOCALE] ?: "en-US",
+            dateFormat = prefs[Keys.FMT_DATE_FORMAT] ?: "locale",
+            weekStart = prefs[Keys.FMT_WEEK_START] ?: 1,
+            timezone = prefs[Keys.FMT_TIMEZONE] ?: "UTC",
         )
     }
 
@@ -149,6 +166,14 @@ class ThemeStore(private val context: Context) {
     suspend fun setMunimEdgeLeftEnabled(enabled: Boolean) = edit { it[Keys.MUNIM_EDGE_LEFT] = enabled }
 
     suspend fun setMunimEdgeRightEnabled(enabled: Boolean) = edit { it[Keys.MUNIM_EDGE_RIGHT] = enabled }
+
+    suspend fun setFormatPreferences(prefs: FormatPreferences) = edit {
+        it[Keys.FMT_CURRENCY] = prefs.defaultCurrency
+        it[Keys.FMT_NUMBER_LOCALE] = prefs.numberLocale
+        it[Keys.FMT_DATE_FORMAT] = prefs.dateFormat
+        it[Keys.FMT_WEEK_START] = prefs.weekStart
+        it[Keys.FMT_TIMEZONE] = prefs.timezone
+    }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         context.themeDataStore.edit(block)

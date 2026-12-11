@@ -89,8 +89,8 @@ private fun BillRowCard(row: BillRow, contactName: String, onView: () -> Unit, o
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             RemoteImage(row.imageUrl, Modifier.size(56.dp))
             Spacer(Modifier.size(12.dp))
-            val amount = row.billAmount?.let { String.format(java.util.Locale.US, "%,.2f", it) }
-            val copy = billRow(row.billNumber, row.billDate, amount, contactName)
+            val amount = row.billAmount?.let { com.ezfinance.app.ui.common.formatAmount(it, com.ezfinance.app.ui.common.LocalFormatPreferences.current) }
+            val copy = billRow(row.billNumber, com.ezfinance.app.ui.common.formatDateIso(row.billDate, com.ezfinance.app.ui.common.LocalFormatPreferences.current), amount, contactName)
             Column(Modifier.weight(1f)) {
                 Text(copy.first, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                 Text(copy.second, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -145,9 +145,9 @@ private fun BillViewer(bill: BillRow, onClose: () -> Unit) {
         } else {
             Text("Unsafe image URL — not displayed.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         }
-        Text("Date ${bill.billDate ?: "—"}", style = MaterialTheme.typography.bodyMedium)
+        Text("Date ${com.ezfinance.app.ui.common.formatDateIso(bill.billDate, com.ezfinance.app.ui.common.LocalFormatPreferences.current)}", style = MaterialTheme.typography.bodyMedium)
         Text(
-            "Amount ${bill.billAmount?.let { String.format(java.util.Locale.US, "%,.2f", it) } ?: "—"}",
+            "Amount ${bill.billAmount?.let { com.ezfinance.app.ui.common.formatAmount(it, com.ezfinance.app.ui.common.LocalFormatPreferences.current) } ?: "—"}",
             style = MaterialTheme.typography.bodyMedium,
         )
         TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Close") }

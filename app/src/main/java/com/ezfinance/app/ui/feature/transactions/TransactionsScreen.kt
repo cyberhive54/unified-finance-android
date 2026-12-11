@@ -45,9 +45,14 @@ import com.ezfinance.app.ui.common.EZField
 import com.ezfinance.app.ui.common.EZSkeleton
 import java.util.Locale
 
+@Composable
 private fun signedMoney(item: TransactionItem): String {
     val sign = if (item.direction == "in") "+" else "-"
-    return String.format(Locale.US, "%s%s %,.2f", sign, item.currency, item.amount)
+    return sign + com.ezfinance.app.ui.common.money(
+        item.currency,
+        item.amount,
+        com.ezfinance.app.ui.common.LocalFormatPreferences.current,
+    )
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -62,7 +67,7 @@ private fun TransactionRow(item: TransactionItem, onQuickActions: () -> Unit) {
   ) {
     EZCard {
         Text(item.description, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-        Text(item.date, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(com.ezfinance.app.ui.common.formatDateIso(item.date, com.ezfinance.app.ui.common.LocalFormatPreferences.current), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (item.hasAttachment) {
             Text("attachment", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

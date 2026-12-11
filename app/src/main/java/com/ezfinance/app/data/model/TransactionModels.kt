@@ -83,6 +83,13 @@ data class CategoryRow(
     val id: String,
     val name: String,
     @SerialName("is_active") val isActive: Boolean = true,
+    @SerialName("user_id") val userId: String = "",
+    @SerialName("group_id") val groupId: String? = null,
+    val kind: String = "expense",
+    val color: String? = null,
+    val icon: String? = null,
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("updated_at") val updatedAt: String = "",
 )
 
 @Serializable
@@ -91,6 +98,9 @@ data class ExchangeRateRow(
     @SerialName("to_currency") val toCurrency: String,
     @Serializable(with = MoneySerializer::class) val rate: Double,
     @SerialName("as_of") val asOf: String,
+    val id: String = "",
+    @SerialName("user_id") val userId: String = "",
+    val source: String = "manual",
 )
 
 @Serializable

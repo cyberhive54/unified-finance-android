@@ -13,6 +13,20 @@ object Routes {
     const val GROUPS = "groups"
     const val SETTINGS = "settings"
 
+    /** Settings sub-screens (step 35): tap-through pages under the settings root. */
+    const val SETTINGS_PROFILE = "settings/profile"
+    const val SETTINGS_APPEARANCE = "settings/appearance"
+    const val SETTINGS_FORMATTING = "settings/formatting"
+    const val SETTINGS_GLASS = "settings/glass"
+    const val SETTINGS_DOCK = "settings/dock"
+    const val SETTINGS_CATEGORIES = "settings/categories"
+    const val SETTINGS_PRIORITIES = "settings/priorities"
+    const val SETTINGS_EXCHANGE = "settings/exchange"
+    const val SETTINGS_NOTIFICATIONS = "settings/notifications"
+    const val SETTINGS_AUTOCAPTURE = "settings/autocapture"
+    const val SETTINGS_MUNIM = "settings/munim"
+    const val SETTINGS_SECURITY = "settings/security"
+
     const val BUDGET = "budget"
     const val GOALS = "goals"
     const val ANALYTICS = "analytics"
@@ -49,6 +63,18 @@ object Routes {
         ACCOUNTS -> "Accounts"
         GROUPS -> "Groups"
         SETTINGS -> "Settings"
+        SETTINGS_PROFILE -> "Profile"
+        SETTINGS_APPEARANCE -> "Appearance"
+        SETTINGS_FORMATTING -> "Formatting"
+        SETTINGS_GLASS -> "Glass"
+        SETTINGS_DOCK -> "Dock & Munim edges"
+        SETTINGS_CATEGORIES -> "Categories"
+        SETTINGS_PRIORITIES -> "Priorities"
+        SETTINGS_EXCHANGE -> "Exchange rates"
+        SETTINGS_NOTIFICATIONS -> "Notifications"
+        SETTINGS_AUTOCAPTURE -> "AutoCapture"
+        SETTINGS_MUNIM -> "Munim"
+        SETTINGS_SECURITY -> "Security"
         BUDGET -> "Budget"
         GOALS -> "Goals"
         ANALYTICS -> "Analytics"
@@ -77,6 +103,10 @@ fun groupDetailRoute(groupId: String): String = "group_detail/$groupId"
 fun hubRouteFor(current: String): String =
     if (current.startsWith("group_detail/")) Routes.GROUPS else current
 
+/** Settings root and every sub-screen: no dock, glass-back header (step 35). */
+fun isSettingsRoute(route: String): Boolean =
+    route == Routes.SETTINGS || route.startsWith("settings/")
+
 /** One-path navigation: destinations inside the graph navigate, others stay put. */
 fun singlePathNavigate(current: String, target: String): String =
-    if (target in Routes.all && target != current) target else current
+    if (target != current && (target in Routes.all || isSettingsRoute(target))) target else current

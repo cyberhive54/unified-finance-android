@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
@@ -145,7 +146,25 @@ import com.ezfinance.app.ui.feature.overview.OverviewViewModel
 import com.ezfinance.app.ui.feature.reports.ReportsScreen
 import com.ezfinance.app.ui.feature.reports.ReportsViewModel
 import com.ezfinance.app.ui.feature.settings.SettingsScreen
+import com.ezfinance.app.data.repository.ProfileRepository
+import com.ezfinance.app.ui.common.LocalFormatPreferences
+import com.ezfinance.app.ui.common.formatPreferencesOf
+import com.ezfinance.app.ui.feature.settings.AppearanceSettingsScreen
+import com.ezfinance.app.ui.feature.settings.AutoCaptureSettingsScreen
+import com.ezfinance.app.ui.feature.settings.CategoriesSettingsScreen
+import com.ezfinance.app.ui.feature.settings.DockSettingsScreen
+import com.ezfinance.app.ui.feature.settings.ExchangeSettingsScreen
+import com.ezfinance.app.ui.feature.settings.ExchangeViewModel
+import com.ezfinance.app.ui.feature.settings.FormattingSettingsScreen
+import com.ezfinance.app.ui.feature.settings.GlassSettingsScreen
+import com.ezfinance.app.ui.feature.settings.MunimSettingsScreen
+import com.ezfinance.app.ui.feature.settings.NotificationsSettingsScreen
+import com.ezfinance.app.ui.feature.settings.PrioritiesSettingsScreen
+import com.ezfinance.app.ui.feature.settings.ProfileSettingsScreen
+import com.ezfinance.app.ui.feature.settings.ProfileViewModel
+import com.ezfinance.app.ui.feature.settings.SecuritySettingsScreen
 import com.ezfinance.app.ui.feature.settings.SettingsViewModel
+import com.ezfinance.app.ui.feature.settings.TaxonomyViewModel
 import com.ezfinance.app.ui.feature.transactions.TransactionsScreen
 import com.ezfinance.app.ui.feature.transactions.TransactionsViewModel
 import com.ezfinance.app.data.capture.VoiceParse
@@ -215,6 +234,37 @@ private fun GlassCircleButton(
     }
 }
 
+/** Settings header (step 35): glass back + title only — no brand tile, Review,
+ *  gear, or dock. Back pops to the exact page the gear was tapped from. */
+@Composable
+private fun SettingsHeaderRow(backdrop: Backdrop, title: String, onBack: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(60.dp).padding(top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlassCircleButton(backdrop = backdrop, contentDescription = "Back", onClick = onBack) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back",
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            fontSize = 17.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight(650),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
 /** One NavHost, one back stack, fixed dock + collapsing header + selector bar. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -228,6 +278,10 @@ fun AppNavHost(
     val themeContext = LocalContext.current
     val themeStore = remember(themeContext) { ThemeStore(themeContext) }
     val themePrefs by themeStore.preferences.collectAsState(ThemePreferences())
+    val settingsRepository = remember(themeContext) {
+        SettingsRepository(themeContext, themeStore, SessionRepository())
+    }
+    LaunchedEffect(Unit) { settingsRepository.syncFromDatabase() }
     val dockMaterial = parseDockMaterial(themePrefs.dockMaterial)
     var pullProgress by remember { mutableFloatStateOf(0f) }
     val chrome = remember { ScrollChromeState() }
@@ -260,7 +314,7 @@ fun AppNavHost(
     var pendingBill by remember { mutableStateOf<com.ezfinance.app.data.repository.CapturedItem?>(null) }
     val navScope = rememberCoroutineScope()
     fun navigateTo(target: String) {
-        if (target == Routes.IMPORT || target == Routes.EXPORT) {
+        if (target == Routes.IMPORT || target == Routes.EXPORT || isSettingsRoute(target)) {
             navController.navigate(target)
             return
         }
@@ -316,6 +370,7 @@ fun AppNavHost(
         }
     }
 
+    val isSettings = isSettingsRoute(current)
     val hubCurrent = hubRouteFor(current)
     val selectedHub = DockGraph.hubFor(hubCurrent)
     val selectorPages = selectedHub?.let { DockGraph.pages[it].orEmpty() }.orEmpty()
@@ -327,7 +382,7 @@ fun AppNavHost(
         label = "header-height",
     )
     val contentTopPadding by animateDpAsState(
-        targetValue = (if (scroll.hidden) 0.dp else 60.dp) + selectorHeight + 4.dp,
+        targetValue = if (isSettings) 64.dp else (if (scroll.hidden) 0.dp else 60.dp) + selectorHeight + 4.dp,
         animationSpec = motionSpec(reduceMotion),
         label = "content-top-padding",
     )
@@ -380,7 +435,7 @@ fun AppNavHost(
                 )
                 .layerBackdrop(glassBackdrop),
         ) {
-            CompositionLocalProvider(LocalScrollChrome provides chrome) {
+            CompositionLocalProvider(LocalScrollChrome provides chrome, LocalFormatPreferences provides formatPreferencesOf(themePrefs)) {
                 NavHost(
                     navController = navController,
                     startDestination = Routes.OVERVIEW,
@@ -436,14 +491,67 @@ fun AppNavHost(
                     composable(Routes.NOTIFICATIONS) { NotificationsScreen() }
                     composable(Routes.HISTORY) { HistoryScreen() }
                     composable(Routes.SETTINGS) {
-                        val context = LocalContext.current
                         SettingsScreen(
+                            viewModel { SettingsViewModel(settingsRepository) },
+                            onOpenSection = { route ->
+                                navController.navigate(route) { launchSingleTop = true }
+                            },
+                        )
+                    }
+                    composable(Routes.SETTINGS_PROFILE) {
+                        ProfileSettingsScreen(
                             viewModel {
-                                SettingsViewModel(
-                                    SettingsRepository(context, ThemeStore(context), SessionRepository()),
+                                ProfileViewModel(
+                                    ProfileRepository(
+                                        photoUploader = { bytes, mime ->
+                                            ContactsRepository(
+                                                signer = HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL, signerHosts()),
+                                            ).uploadPhoto(bytes, mime, "profile")
+                                        },
+                                    ),
+                                    emailProvider = { settingsRepository.currentEmail().orEmpty() },
                                 )
                             },
                         )
+                    }
+                    composable(Routes.SETTINGS_APPEARANCE) {
+                        AppearanceSettingsScreen(viewModel { SettingsViewModel(settingsRepository) })
+                    }
+                    composable(Routes.SETTINGS_FORMATTING) {
+                        FormattingSettingsScreen(viewModel { SettingsViewModel(settingsRepository) })
+                    }
+                    composable(Routes.SETTINGS_GLASS) {
+                        GlassSettingsScreen(viewModel { SettingsViewModel(settingsRepository) })
+                    }
+                    composable(Routes.SETTINGS_DOCK) {
+                        DockSettingsScreen(viewModel { SettingsViewModel(settingsRepository) })
+                    }
+                    composable(Routes.SETTINGS_CATEGORIES) {
+                        CategoriesSettingsScreen(viewModel { TaxonomyViewModel() })
+                    }
+                    composable(Routes.SETTINGS_PRIORITIES) {
+                        PrioritiesSettingsScreen(viewModel { TaxonomyViewModel() })
+                    }
+                    composable(Routes.SETTINGS_EXCHANGE) {
+                        ExchangeSettingsScreen(
+                            viewModel {
+                                ExchangeViewModel(
+                                    defaultCurrencyProvider = { formatPreferencesOf(themePrefs).defaultCurrency },
+                                )
+                            },
+                        )
+                    }
+                    composable(Routes.SETTINGS_NOTIFICATIONS) {
+                        NotificationsSettingsScreen(viewModel { SettingsViewModel(settingsRepository) })
+                    }
+                    composable(Routes.SETTINGS_AUTOCAPTURE) {
+                        AutoCaptureSettingsScreen()
+                    }
+                    composable(Routes.SETTINGS_MUNIM) {
+                        MunimSettingsScreen()
+                    }
+                    composable(Routes.SETTINGS_SECURITY) {
+                        SecuritySettingsScreen(viewModel { SettingsViewModel(settingsRepository) })
                     }
                     composable(Routes.BUDGET) {
                         BudgetScreen(viewModel { BudgetViewModel(BudgetRepository()) })
@@ -515,6 +623,13 @@ fun AppNavHost(
                 .statusBarsPadding()
                 .padding(horizontal = 10.dp),
         ) {
+            if (isSettings) {
+                SettingsHeaderRow(
+                    backdrop = glassBackdrop,
+                    title = Routes.label(current),
+                    onBack = { if (!navController.popBackStack()) navigateTo(Routes.OVERVIEW) },
+                )
+            } else {
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -593,10 +708,12 @@ fun AppNavHost(
                     modifier = Modifier.padding(vertical = 10.dp),
                 )
             }
+            }
         }
 
         // Bottom dock: 60dp fluid bar; slides away on scroll-up. Munim is the
         // edge lines (MunimEdgeLayer below), not a button in the dock.
+        if (!isSettings) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -619,12 +736,13 @@ fun AppNavHost(
                 )
             }
         }
+        }
 
         // Contextual FAB: round + circle with its label below; shrinks to the
         // bare + at bottom-left while the dock is hidden (UI_POLISH §4).
         val fabLabel = chrome.fabLabel
         val fabAction = chrome.fabAction
-        if (fabLabel != null && fabAction != null) {
+        if (!isSettings && fabLabel != null && fabAction != null) {
             BoxWithConstraints(
                 Modifier
                     .fillMaxSize()
@@ -760,6 +878,7 @@ fun AppNavHost(
 
       } // end blurred content wrapper
 
+        if (!isSettings) {
         MunimEdgeLayer(
             thicknessDp = themePrefs.munimEdgeThicknessDp,
             heightDp = themePrefs.munimEdgeHeightDp,
@@ -770,6 +889,7 @@ fun AppNavHost(
             onProgress = { pullProgress = it },
             onActivate = { showMunim = true },
         )
+        }
 
         if (showVoice) {
             ModalBottomSheet(

@@ -213,7 +213,7 @@ fun ChartTable(points: List<ChartPoint>, modifier: Modifier = Modifier) {
             ) {
                 Text(point.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
                 Text(
-                    String.format(java.util.Locale.US, "%,.2f", point.value),
+                    com.ezfinance.app.ui.common.formatAmount(point.value, com.ezfinance.app.ui.common.LocalFormatPreferences.current),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )

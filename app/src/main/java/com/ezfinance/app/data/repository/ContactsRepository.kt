@@ -337,14 +337,18 @@ class ContactsRepository(
         )
     }
 
-    suspend fun signUpload(mime: String, size: Int): Result<SignerResponse> {
+    suspend fun signUpload(mime: String, size: Int, module: String = "ledger-contacts"): Result<SignerResponse> {
         val bridge = signer ?: return Result.failure(IllegalStateException("Attachments signer is not configured"))
-        return bridge.sign(signerRequest("ledger-contacts", mime, size))
+        return bridge.sign(signerRequest(module, mime, size))
     }
 
     /** Signature comes from the signed-in hosted web app; bytes go straight to Cloudinary. */
-    suspend fun uploadPhoto(bytes: ByteArray, mime: String): Result<String> = runCatching {
-        val signature = signUpload(mime, bytes.size).getOrThrow()
+    suspend fun uploadPhoto(
+        bytes: ByteArray,
+        mime: String,
+        module: String = "ledger-contacts",
+    ): Result<String> = runCatching {
+        val signature = signUpload(mime, bytes.size, module).getOrThrow()
         require(signature.cloudName.matches(Regex("[A-Za-z0-9_-]+"))) { "Invalid Cloudinary cloud name" }
         val boundary = "----EZfinanceUploadBoundary"
         val connection = URL("https://api.cloudinary.com/v1_1/${signature.cloudName}/image/upload")

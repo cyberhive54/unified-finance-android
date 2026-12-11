@@ -30,8 +30,9 @@ import com.ezfinance.app.ui.common.EZField
 import com.ezfinance.app.ui.common.EZSkeleton
 import java.util.Locale
 
+@Composable
 private fun money(value: Double, currency: String): String =
-    String.format(Locale.US, "%s %,.2f", currency, value)
+    com.ezfinance.app.ui.common.money(currency, value, com.ezfinance.app.ui.common.LocalFormatPreferences.current)
 
 @Composable
 private fun AccountCard(account: Account) {

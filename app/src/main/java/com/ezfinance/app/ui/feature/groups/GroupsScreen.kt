@@ -28,13 +28,9 @@ import com.ezfinance.app.ui.common.EZErrorState
 import com.ezfinance.app.ui.common.EZSkeleton
 import java.util.Locale
 
-private fun nets(values: Map<String, Double>): String = if (values.isEmpty()) {
-    "Settled up"
-} else {
-    values.entries.sortedBy { it.key }.joinToString(" · ") { (currency, amount) ->
-        String.format(Locale.US, "%s %,.2f", currency, amount)
-    }
-}
+@Composable
+private fun nets(values: Map<String, Double>): String =
+    if (values.isEmpty()) "Settled up" else com.ezfinance.app.ui.common.money(values, com.ezfinance.app.ui.common.LocalFormatPreferences.current)
 
 private fun nameOf(state: GroupsUiState, id: String): String = state.memberNames[id] ?: "Member ${id.take(8)}"
 
@@ -77,7 +73,7 @@ private fun SettleUp(suggestions: List<SimplifiedDebt>, memberNames: Map<String,
                 Text(
                     "${memberNames[debt.fromUserId] ?: "Member ${debt.fromUserId.take(8)}"} → " +
                         "${memberNames[debt.toUserId] ?: "Member ${debt.toUserId.take(8)}"}: " +
-                        String.format(Locale.US, "%s %,.2f", debt.currency, debt.amount),
+                        com.ezfinance.app.ui.common.money(debt.currency, debt.amount, com.ezfinance.app.ui.common.LocalFormatPreferences.current),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -114,7 +110,7 @@ fun GroupsScreen(
                     Text("${group.name} · balances", style = MaterialTheme.typography.titleMedium)
                     group.memberNets.forEach { net ->
                         Text(
-                            "${nameOf(state, net.memberId)} · ${net.currency} ${String.format(Locale.US, "%,.2f", net.amount)}",
+                            "${nameOf(state, net.memberId)} · ${net.currency} ${com.ezfinance.app.ui.common.formatAmount(net.amount, com.ezfinance.app.ui.common.LocalFormatPreferences.current)}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )

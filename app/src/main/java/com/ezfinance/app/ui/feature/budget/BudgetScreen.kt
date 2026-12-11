@@ -117,11 +117,7 @@ private fun BudgetRow(item: BudgetItem, onClick: () -> Unit) {
             }
             Text(
                 "${periodLabel(item.budget.period)} · ${
-                    String.format(
-                        Locale.US,
-                        "%s %,.2f of %s %,.2f",
-                        item.budget.currency, item.spent, item.budget.currency, item.budget.amount,
-                    )
+com.ezfinance.app.ui.common.money(item.budget.currency, item.spent, com.ezfinance.app.ui.common.LocalFormatPreferences.current) + " of " + com.ezfinance.app.ui.common.money(item.budget.currency, item.budget.amount, com.ezfinance.app.ui.common.LocalFormatPreferences.current)
                 }",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
