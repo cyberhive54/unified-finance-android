@@ -108,6 +108,8 @@ import com.ezfinance.app.data.repository.GroupsRepository
 import com.ezfinance.app.data.repository.HttpSignerBridge
 import com.ezfinance.app.data.repository.LedgerRepository
 import com.ezfinance.app.data.repository.OverviewRepository
+import com.ezfinance.app.data.repository.AnalyticsCache
+import com.ezfinance.app.data.repository.OverviewCache
 import com.ezfinance.app.data.repository.ReportsRepository
 import com.ezfinance.app.data.repository.SettingsRepository
 import com.ezfinance.app.data.repository.TransactionsRepository
@@ -309,6 +311,8 @@ fun AppNavHost(
     var showVoice by remember { mutableStateOf(false) }
     var voiceMode by remember { mutableStateOf(VoiceMode.LOCAL) }
     var pendingTxVoice by remember { mutableStateOf<VoiceParse?>(null) }
+    var pendingTxDirection by remember { mutableStateOf<String?>(null) }
+    var pendingTxCategory by remember { mutableStateOf<String?>(null) }
     var pendingLedgerVoice by remember { mutableStateOf<VoiceParse?>(null) }
     var pendingGroupVoice by remember { mutableStateOf<VoiceParse?>(null) }
     var pendingMunimText by remember { mutableStateOf<String?>(null) }
@@ -450,9 +454,16 @@ fun AppNavHost(
                     modifier = Modifier.padding(top = contentTopPadding),
                 ) {
                     composable(Routes.OVERVIEW) {
+                        val overviewContext = LocalContext.current
                         OverviewScreen(
-                            viewModel = viewModel { OverviewViewModel(OverviewRepository()) },
+                            viewModel = viewModel {
+                                OverviewViewModel(OverviewRepository(), cache = OverviewCache(overviewContext))
+                            },
                             onNavigate = ::navigateTo,
+                            onOpenTransactionsDir = { direction ->
+                                pendingTxDirection = direction
+                                navigateTo(Routes.TRANSACTIONS)
+                            },
                         )
                     }
                     composable(Routes.TRANSACTIONS) {
@@ -460,6 +471,10 @@ fun AppNavHost(
                             viewModel = viewModel { TransactionsViewModel(TransactionsRepository()) },
                             voicePrefill = pendingTxVoice,
                             onVoiceConsumed = { pendingTxVoice = null },
+                            initialDirection = pendingTxDirection,
+                            onDirectionConsumed = { pendingTxDirection = null },
+                            initialCategory = pendingTxCategory,
+                            onCategoryConsumed = { pendingTxCategory = null },
                             onSpeakAgain = {
                                 voiceMode = VoiceMode.LOCAL
                                 showVoice = true
@@ -568,7 +583,24 @@ fun AppNavHost(
                         GoalsScreen(viewModel { GoalsViewModel(GoalsRepository()) })
                     }
                     composable(Routes.ANALYTICS) {
-                        AnalyticsScreen(viewModel { AnalyticsViewModel(AnalyticsRepository()) })
+                        val analyticsContext = LocalContext.current
+                        val analyticsSettingsRepo = remember(analyticsContext) {
+                            SettingsRepository(analyticsContext, ThemeStore(analyticsContext), SessionRepository())
+                        }
+                        AnalyticsScreen(
+                            viewModel = viewModel {
+                                AnalyticsViewModel(
+                                    AnalyticsRepository(),
+                                    cache = AnalyticsCache(analyticsContext),
+                                    settingsRepository = analyticsSettingsRepo,
+                                )
+                            },
+                            onNavigate = ::navigateTo,
+                            onOpenCategory = { categoryId ->
+                                pendingTxCategory = categoryId
+                                navigateTo(Routes.TRANSACTIONS)
+                            },
+                        )
                     }
                     composable(Routes.REPORTS) {
                         ReportsScreen(

@@ -17,8 +17,16 @@ import com.ezfinance.app.domain.SplitExpense
 import com.ezfinance.app.domain.SplitShare
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
+import com.ezfinance.app.data.model.BillRow
+import com.ezfinance.app.data.model.CategoryRow
+import com.ezfinance.app.data.model.ContactRow
+import com.ezfinance.app.data.model.GoalLogRow
 import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.serialization.Serializable
+import java.time.LocalDate
+import java.time.YearMonth
 
+@Serializable
 data class KpiSet(
     val balanceByCurrency: Map<String, Double> = emptyMap(),
     val incomeByCurrency: Map<String, Double> = emptyMap(),
@@ -32,24 +40,76 @@ data class KpiSet(
         }
 }
 
+@Serializable
 data class ProgressItem(
     val id: String,
     val name: String,
     val currency: String,
     val percent: Double,
     val detail: String,
+    /** Budgets: spent in window. Goals: saved as of month end. */
+    val spent: Double? = null,
+    val total: Double? = null,
+    val deadline: String? = null,
 )
 
+@Serializable
 data class ActivityItem(val id: String, val summary: String, val kind: String, val createdAt: String)
 
+@Serializable
 data class GroupNetItem(val groupId: String, val name: String, val currency: String, val amount: Double)
 
+/** Accounts carousel item. Null amount renders the "Active" state (no balance activity yet). */
+@Serializable
+data class OverviewAccountItem(
+    val id: String,
+    val name: String,
+    val currency: String,
+    val amount: Double?,
+    val asOfDate: String?,
+    val last4: String?,
+)
+
+@Serializable
+data class RecentTxItem(
+    val id: String,
+    val description: String,
+    val category: String?,
+    val date: String,
+    val amount: Double,
+    val currency: String,
+    val direction: String,
+)
+
+@Serializable
+data class ContactBalanceItem(
+    val id: String,
+    val name: String,
+    val balance: Double,
+    val currency: String,
+)
+
+/** Bill dated within the next 7 days (bills carry a bill date, no due-date column yet). */
+@Serializable
+data class DueBillItem(
+    val id: String,
+    val name: String,
+    val dueDate: String,
+    val amount: Double?,
+    val currency: String?,
+)
+
+@Serializable
 data class OverviewSnapshot(
     val kpis: KpiSet,
     val budgets: List<ProgressItem>,
     val goals: List<ProgressItem>,
     val activity: List<ActivityItem>,
     val groupNets: List<GroupNetItem>,
+    val accounts: List<OverviewAccountItem> = emptyList(),
+    val contacts: List<ContactBalanceItem> = emptyList(),
+    val recent: List<RecentTxItem> = emptyList(),
+    val dueBills: List<DueBillItem> = emptyList(),
 )
 
 interface OverviewDataSource {
@@ -62,6 +122,10 @@ interface OverviewDataSource {
     suspend fun shares(groupIds: List<String>): List<SplitShareRow>
     suspend fun settlements(groupIds: List<String>): List<SettlementRow>
     suspend fun activity(userId: String): List<ActivityRow>
+    suspend fun categories(userId: String): List<CategoryRow>
+    suspend fun contacts(userId: String): List<ContactRow>
+    suspend fun goalLogs(userId: String): List<GoalLogRow>
+    suspend fun bills(userId: String): List<BillRow>
 }
 
 class SupabaseOverviewDataSource : OverviewDataSource {
@@ -106,19 +170,33 @@ class SupabaseOverviewDataSource : OverviewDataSource {
         order("created_at", Order.DESCENDING)
         limit(6)
     }.decodeList<ActivityRow>()
+
+    override suspend fun categories(userId: String) = postgrest["categories"].select {
+        filter { eq("user_id", userId) }
+    }.decodeList<CategoryRow>()
+
+    override suspend fun contacts(userId: String) = postgrest["contacts"].select {
+        filter { eq("user_id", userId) }
+    }.decodeList<ContactRow>()
+
+    override suspend fun goalLogs(userId: String) = postgrest["goal_logs"].select {
+        filter { eq("user_id", userId) }
+    }.decodeList<GoalLogRow>()
+
+    override suspend fun bills(userId: String) = postgrest["bills"].select {
+        filter { eq("user_id", userId) }
+    }.decodeList<BillRow>()
 }
 
 private fun MutableMap<String, Double>.add(currency: String, amount: Double) {
     this[currency] = (this[currency] ?: 0.0) + amount
 }
 
-private fun inPeriod(date: String, budget: BudgetRow, today: String): Boolean {
-    val start = if (budget.period == "custom" && budget.startDate != null) budget.startDate else today.take(7) + "-01"
-    val end = if (budget.period == "custom" && budget.endDate != null) budget.endDate else today.take(7) + "-31"
-    return date in start..end
-}
-
-/** Pure mapping: every number comes from the single balance engine, never a second formula. */
+/** Pure mapping: every number comes from the single balance engine, never a second formula.
+ *  Month-aware (step 36): balances are as of [monthEnd], income/expenses are the
+ *  selected month, budgets spend inside the month (intersected with any custom
+ *  budget window), goals show saved-as-of from logs (fallback: current amount
+ *  when no logs are supplied), groups/contacts as of month end. */
 fun buildOverview(
     accounts: List<AccountRow>,
     ledger: List<TransactionRow>,
@@ -131,54 +209,102 @@ fun buildOverview(
     activity: List<ActivityRow>,
     userId: String,
     today: String,
+    monthStart: String = today.take(7) + "-01",
+    monthEnd: String = today,
+    categories: List<CategoryRow> = emptyList(),
+    contacts: List<ContactRow> = emptyList(),
+    goalLogs: List<GoalLogRow> = emptyList(),
+    bills: List<BillRow> = emptyList(),
 ): OverviewSnapshot {
     val entries = ledger.map { it.toLedgerEntry() }
+    val asOfEntries = entries.filter { it.date <= monthEnd }
     val livePersonal = entries.filter { it.source == "personal" && it.deletedAt == null && it.transferPairId == null }
     val balance = LinkedHashMap<String, Double>()
     for (account in accounts) {
-        balance.add(account.currency, BalanceEngine.computeAccountBalance(entries, account.id, account.openingBalance))
+        balance.add(account.currency, BalanceEngine.computeAccountBalance(asOfEntries, account.id, account.openingBalance))
     }
     val income = LinkedHashMap<String, Double>()
     val expenseTotals = LinkedHashMap<String, Double>()
-    val month = today.take(7)
     for (entry in livePersonal) {
-        if (!entry.date.startsWith(month)) continue
+        if (entry.date !in monthStart..monthEnd) continue
         if (entry.direction == "in") income.add(entry.currency, entry.amount)
         else expenseTotals.add(entry.currency, entry.amount)
     }
+
     val owed = LinkedHashMap<String, Double>()
     val owe = LinkedHashMap<String, Double>()
-    val ledgerRows = entries.filter { it.source == "ledger" && it.deletedAt == null }
+    val contactNames = contacts.associate { it.id to it.name }
+    val contactItems = mutableListOf<ContactBalanceItem>()
+    val ledgerRows = asOfEntries.filter { it.source == "ledger" && it.deletedAt == null }
     for (contactId in ledgerRows.mapNotNull { it.contactId }.distinct()) {
         val rows = ledgerRows.filter { it.contactId == contactId }
         val currency = rows.firstOrNull()?.currency ?: continue
         val net = BalanceEngine.computeContactBalance(rows, contactId)
         if (net > 0) owed.add(currency, net) else if (net < 0) owe.add(currency, -net)
+        if (kotlin.math.abs(net) >= 0.01) {
+            contactItems += ContactBalanceItem(contactId, contactNames[contactId] ?: "Contact", net, currency)
+        }
     }
 
-    val budgetProgress = budgets.filter { it.isActive && it.deletedAt == null }.take(3).map { budget ->
+    val accountItems = accounts.filter { it.isActive }.map { account ->
+        val accEntries = asOfEntries.filter { it.accountId == account.id }
+        val amount = if (accEntries.isEmpty() && account.openingBalance == 0.0) null
+            else BalanceEngine.computeAccountBalance(asOfEntries, account.id, account.openingBalance)
+        OverviewAccountItem(
+            id = account.id,
+            name = account.name,
+            currency = account.currency,
+            amount = amount,
+            asOfDate = accEntries.maxOfOrNull { it.date },
+            last4 = Regex("\\d{4,}").find(account.notes.orEmpty())?.let { "XX" + it.value.takeLast(4) },
+        )
+    }
+
+    val budgetProgress = budgets.filter { it.isActive && it.deletedAt == null }.map { budget ->
+        val winStart = if (budget.period == "custom" && budget.startDate != null) maxOf(budget.startDate, monthStart) else monthStart
+        val winEnd = if (budget.period == "custom" && budget.endDate != null) minOf(budget.endDate, monthEnd) else monthEnd
         val spend = livePersonal.filter {
-            it.direction == "out" && inPeriod(it.date, budget, today) &&
+            it.direction == "out" && it.date in winStart..winEnd &&
                 (budget.categoryId == null || it.categoryId == budget.categoryId)
         }.fold(0.0) { total, entry -> total + entry.amount }
         val percent = if (budget.amount > 0) spend / budget.amount * 100 else 0.0
         ProgressItem(
             budget.id, budget.name, budget.currency, percent,
             "${percent.toInt()}% used${if (percent > 100) " · over budget" else ""}",
+            spent = spend, total = budget.amount,
+        )
+    }.sortedByDescending { it.percent }.take(2)
+
+    fun savedAsOf(goal: GoalRow): Double {
+        if (goalLogs.none { it.goalId == goal.id }) return goal.currentAmount
+        val total = goalLogs.filter {
+            it.goalId == goal.id &&
+                (it.action == "contribution" || it.action == "deduct") &&
+                it.createdAt.take(10) <= monthEnd
+        }.fold(0.0) { sum, log -> sum + if (log.action == "deduct") -(log.amount ?: 0.0) else (log.amount ?: 0.0) }
+        return total.coerceAtLeast(0.0)
+    }
+    val liveGoals = goals.filter { it.deletedAt == null && it.status != "archived" }
+    val withDeadline = liveGoals.filter { !it.endDate.isNullOrBlank() }.sortedBy { it.endDate }
+    val goalSelection = if (withDeadline.isNotEmpty()) listOf(withDeadline.first()) else liveGoals.take(3)
+    val goalProgress = goalSelection.map { goal ->
+        val saved = savedAsOf(goal)
+        val percent = if (goal.targetAmount > 0) saved / goal.targetAmount * 100 else 0.0
+        ProgressItem(
+            goal.id, goal.name, goal.currency, percent, "${percent.toInt()}% · ${goal.status}",
+            spent = saved, total = goal.targetAmount, deadline = goal.endDate,
         )
     }
-    val goalProgress = goals.filter { it.deletedAt == null && it.status != "archived" }.take(3).map { goal ->
-        val percent = if (goal.targetAmount > 0) goal.currentAmount / goal.targetAmount * 100 else 0.0
-        ProgressItem(goal.id, goal.name, goal.currency, percent, "${percent.toInt()}% · ${goal.status}")
-    }
 
+    val expensesAsOf = expenses.filter { it.deletedAt == null && it.date <= monthEnd }
+    val includedExpenseIds = expensesAsOf.map { it.id }.toSet()
     val groupNets = LinkedHashMap<Pair<String, String>, Double>()
     for (group in groups) {
-        val groupExpenses = expenses.filter { it.groupId == group.id && it.deletedAt == null }
+        val groupExpenses = expensesAsOf.filter { it.groupId == group.id }
             .map { SplitExpense(it.id, it.payerUserId, it.amount, it.currency, it.splitRule, it.date, it.deletedAt) }
-        val groupShares = shares.filter { it.groupId == group.id }
+        val groupShares = shares.filter { it.groupId == group.id && it.splitExpenseId in includedExpenseIds }
             .map { SplitShare(it.id, it.splitExpenseId, it.userId, it.contactId, it.shareAmount, it.paidAmount, it.currency) }
-        val groupSettlements = settlements.filter { it.groupId == group.id }
+        val groupSettlements = settlements.filter { it.groupId == group.id && it.date <= monthEnd }
             .map { Settlement(it.id, it.fromUserId, it.toUserId, it.amount, it.currency) }
         val currencies = groupExpenses.map { it.currency } + groupShares.map { it.currency } +
             groupSettlements.map { it.currency } + listOf(group.defaultCurrency)
@@ -188,6 +314,32 @@ fun buildOverview(
             groupNets[key] = (groupNets[key] ?: 0.0) + net
         }
     }
+
+    val categoryNames = categories.associate { it.id to it.name }
+    val recent = ledger.filter {
+        it.source == "personal" && it.deletedAt == null && it.transferPairId == null && it.date in monthStart..monthEnd
+    }.sortedByDescending { it.date }.take(5)
+        .map { row ->
+            RecentTxItem(
+                id = row.id, description = row.description,
+                category = row.categoryId?.let { categoryNames[it] },
+                date = row.date, amount = row.amount, currency = row.currency, direction = row.direction,
+            )
+        }
+
+    val dueCutoff = runCatching { LocalDate.parse(today).plusDays(7).toString() }.getOrDefault(today)
+    val dueBills = bills.filter { val d = it.billDate; d != null && d >= today && d <= dueCutoff }
+        .sortedBy { it.billDate }
+        .map { bill ->
+            val linked = bill.ledgerEntryId?.let { lid -> entries.firstOrNull { it.id == lid } }
+            DueBillItem(
+                id = bill.id,
+                name = bill.billNumber ?: "Bill",
+                dueDate = bill.billDate.orEmpty(),
+                amount = bill.billAmount ?: linked?.amount,
+                currency = bill.billAmount?.let { linked?.currency },
+            )
+        }
 
     return OverviewSnapshot(
         kpis = KpiSet(balance, income, expenseTotals, owed, owe),
@@ -200,6 +352,10 @@ fun buildOverview(
                 val group = groups.first { it.id == key.first }
                 GroupNetItem(key.first, group.name, key.second, value)
             },
+        accounts = accountItems,
+        contacts = contactItems,
+        recent = recent,
+        dueBills = dueBills,
     )
 }
 
@@ -210,13 +366,17 @@ class OverviewRepository(
     },
     private val todayProvider: () -> String = { java.time.LocalDate.now().toString() },
 ) {
-    suspend fun load(): Result<OverviewSnapshot> {
+    suspend fun load(month: YearMonth? = null): Result<OverviewSnapshot> {
+        val today = todayProvider()
+        val resolved = month ?: YearMonth.from(LocalDate.parse(today))
+        val start = resolved.atDay(1).toString()
+        val end = if (resolved == YearMonth.from(LocalDate.parse(today))) today else resolved.atEndOfMonth().toString()
         val cacheable = source::class.java.name.contains("Supabase")
         val uid = runCatching { userIdProvider() }.getOrNull() ?: "anon"
-        return RepoCache.cached(cacheable, "overview:$uid") { loadUncached() }
+        return RepoCache.cached(cacheable, "overview:$uid:$resolved") { loadUncached(start, end) }
     }
 
-    private suspend fun loadUncached(): Result<OverviewSnapshot> = runCatching {
+    private suspend fun loadUncached(monthStart: String, monthEnd: String): Result<OverviewSnapshot> = runCatching {
         val userId = userIdProvider()
         val groups = source.groups()
         val groupIds = groups.map { it.id }
@@ -232,6 +392,12 @@ class OverviewRepository(
             activity = source.activity(userId),
             userId = userId,
             today = todayProvider(),
+            monthStart = monthStart,
+            monthEnd = monthEnd,
+            categories = source.categories(userId),
+            contacts = source.contacts(userId),
+            goalLogs = source.goalLogs(userId),
+            bills = source.bills(userId),
         )
     }
 }

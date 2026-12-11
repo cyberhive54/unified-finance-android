@@ -2,7 +2,9 @@ package com.ezfinance.app.data.repository
 
 import com.ezfinance.app.data.model.AccountRow
 import com.ezfinance.app.data.model.ActivityRow
+import com.ezfinance.app.data.model.BillRow
 import com.ezfinance.app.data.model.BudgetRow
+import com.ezfinance.app.data.model.GoalLogRow
 import com.ezfinance.app.data.model.GoalRow
 import com.ezfinance.app.data.model.GroupRow
 import com.ezfinance.app.data.model.SplitExpenseRow
@@ -102,5 +104,97 @@ class OverviewMappingTest {
         assertEquals(2, snapshot.activity.size)
         assertEquals("Newer", snapshot.activity.first().summary)
         assertTrue(snapshot.activity.first().createdAt > snapshot.activity[1].createdAt)
+    }
+
+    private fun monthSnapshot(
+        ledger: List<TransactionRow>,
+        today: String,
+        monthEnd: String,
+        goals: List<GoalRow> = emptyList(),
+        goalLogs: List<GoalLogRow> = emptyList(),
+        bills: List<BillRow> = emptyList(),
+        extraAccounts: List<AccountRow> = emptyList(),
+    ) = buildOverview(
+        accounts = listOf(account("a1", "USD", 0.0)) + extraAccounts,
+        ledger = ledger,
+        budgets = emptyList(),
+        goals = goals,
+        groups = emptyList(),
+        expenses = emptyList(),
+        shares = emptyList(),
+        settlements = emptyList(),
+        activity = emptyList(),
+        userId = "me",
+        today = today,
+        monthStart = monthEnd.take(7) + "-01",
+        monthEnd = monthEnd,
+        goalLogs = goalLogs,
+        bills = bills,
+    )
+
+    @Test
+    fun `month end balances and income exclude later months`() {
+        val jan = monthSnapshot(
+            ledger = listOf(
+                entry("jan-salary", 1000.0, "in", date = "2026-01-10"),
+                entry("feb-salary", 2000.0, "in", date = "2026-02-10"),
+            ),
+            today = "2026-02-15",
+            monthEnd = "2026-01-31",
+        )
+        assertEquals(1000.0, jan.kpis.balanceByCurrency.getValue("USD"), 1e-9)
+        assertEquals(1000.0, jan.kpis.incomeByCurrency.getValue("USD"), 1e-9)
+        assertEquals(1, jan.recent.size)
+        assertEquals("jan-salary", jan.recent.first().id)
+    }
+
+    @Test
+    fun `account with no activity and no opening balance shows no amount`() {
+        val snap = monthSnapshot(
+            ledger = emptyList(),
+            today = "2026-01-20",
+            monthEnd = "2026-01-31",
+            extraAccounts = listOf(account("a2", "USD", 250.0)),
+        )
+        val byId = snap.accounts.associateBy { it.id }
+        assertEquals(null, byId.getValue("a1").amount)
+        assertEquals(250.0, byId.getValue("a2").amount!!, 1e-9)
+    }
+
+    @Test
+    fun `due bills are only those dated within the next seven days`() {
+        val snap = monthSnapshot(
+            ledger = emptyList(),
+            today = "2026-01-20",
+            monthEnd = "2026-01-31",
+            bills = listOf(
+                BillRow(id = "soon", billDate = "2026-01-23", billAmount = 40.0, imageUrl = "https://x/1"),
+                BillRow(id = "later", billDate = "2026-02-15", billAmount = 90.0, imageUrl = "https://x/2"),
+                BillRow(id = "past", billDate = "2026-01-05", billAmount = 10.0, imageUrl = "https://x/3"),
+            ),
+        )
+        assertEquals(listOf("soon"), snap.dueBills.map { it.id })
+    }
+
+    @Test
+    fun `goals pick nearest deadline and saved amount as of month end`() {
+        val snap = monthSnapshot(
+            ledger = emptyList(),
+            today = "2026-01-20",
+            monthEnd = "2026-01-31",
+            goals = listOf(
+                GoalRow("g-late", "Later", 1000.0, 900.0, endDate = "2026-06-01"),
+                GoalRow("g-soon", "Soon", 1000.0, 900.0, endDate = "2026-02-15"),
+            ),
+            goalLogs = listOf(
+                GoalLogRow(id = "l1", goalId = "g-soon", userId = "me", action = "contribution", amount = 120.0, createdAt = "2026-01-10T00:00:00Z"),
+                GoalLogRow(id = "l2", goalId = "g-soon", userId = "me", action = "deduct", amount = 20.0, createdAt = "2026-01-12T00:00:00Z"),
+                GoalLogRow(id = "l3", goalId = "g-soon", userId = "me", action = "contribution", amount = 500.0, createdAt = "2026-02-05T00:00:00Z"),
+            ),
+        )
+        assertEquals(1, snap.goals.size)
+        assertEquals("g-soon", snap.goals.first().id)
+        assertEquals(100.0, snap.goals.first().spent!!, 1e-9)
+        assertEquals(10.0, snap.goals.first().percent, 1e-9)
     }
 }

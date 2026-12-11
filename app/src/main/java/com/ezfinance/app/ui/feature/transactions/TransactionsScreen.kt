@@ -171,6 +171,10 @@ fun TransactionsScreen(
     modifier: Modifier = Modifier,
     voicePrefill: VoiceParse? = null,
     onVoiceConsumed: () -> Unit = {},
+    initialDirection: String? = null,
+    onDirectionConsumed: () -> Unit = {},
+    initialCategory: String? = null,
+    onCategoryConsumed: () -> Unit = {},
     onSpeakAgain: () -> Unit = {},
     onCreateSplit: (VoiceParse) -> Unit = {},
 ) {
@@ -190,6 +194,18 @@ fun TransactionsScreen(
                 categoryHint = voicePrefill.categoryHint,
             )
             onVoiceConsumed()
+        }
+    }
+    LaunchedEffect(initialDirection) {
+        if (initialDirection != null) {
+            viewModel.onDirectionFilter(initialDirection)
+            onDirectionConsumed()
+        }
+    }
+    LaunchedEffect(initialCategory) {
+        if (initialCategory != null) {
+            viewModel.onCategoryFilter(initialCategory)
+            onCategoryConsumed()
         }
     }
     val listState = rememberLazyListState()

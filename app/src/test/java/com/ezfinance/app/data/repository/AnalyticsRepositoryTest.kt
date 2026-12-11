@@ -21,6 +21,12 @@ private class FakeAnalyticsSource(
     override suspend fun listEntries(userId: String) = entries
     override suspend fun listCategories(userId: String) = categories
     override suspend fun listAccounts(userId: String) = accounts
+    override suspend fun listLedgerEntries(userId: String) = emptyList<com.ezfinance.app.data.model.TransactionRow>()
+    override suspend fun listGroups() = emptyList<com.ezfinance.app.data.model.GroupRow>()
+    override suspend fun listExpenses(groupIds: List<String>) = emptyList<com.ezfinance.app.data.model.SplitExpenseRow>()
+    override suspend fun listShares(groupIds: List<String>) = emptyList<com.ezfinance.app.data.model.SplitShareRow>()
+    override suspend fun listSettlements(groupIds: List<String>) = emptyList<com.ezfinance.app.data.model.SettlementRow>()
+    override suspend fun listRates(userId: String) = emptyList<com.ezfinance.app.data.model.ExchangeRateRow>()
 }
 
 private fun entry(
