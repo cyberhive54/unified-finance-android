@@ -288,6 +288,7 @@ fun AppNavHost(
     val reduceMotion = LocalReduceMotion.current
     val colors = LocalAppColors.current
     val density = LocalDensity.current
+    val statusTopDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
     val hideThresholdPx = remember(density) { with(density) { 24.dp.toPx().toInt() } }
 
     var scroll by remember { mutableStateOf(ChromeScroll()) }
@@ -375,14 +376,20 @@ fun AppNavHost(
     val selectedHub = DockGraph.hubFor(hubCurrent)
     val selectorPages = selectedHub?.let { DockGraph.pages[it].orEmpty() }.orEmpty()
     val showSelector = selectorPages.size > 1
-    val selectorHeight = if (showSelector) 60.dp else 0.dp
+    // Selector block = 10dp top padding (the header -> selector gap) + 40dp
+    // track. The selector -> content gap (12dp) is owned by contentTopPadding.
+    val selectorHeight = if (showSelector) 50.dp else 0.dp
     val headerHeight by animateDpAsState(
         targetValue = if (scroll.hidden) 0.dp else 60.dp,
         animationSpec = motionSpec(reduceMotion),
         label = "header-height",
     )
     val contentTopPadding by animateDpAsState(
-        targetValue = if (isSettings) 64.dp else (if (scroll.hidden) 0.dp else 60.dp) + selectorHeight + 4.dp,
+        // Proper container spacing, status-aware on every device: below the
+        // (possibly hidden) header and selector there is always a clear 12dp
+        // gap before screen content. Settings screens: 60dp header + 12dp.
+        targetValue = if (isSettings) statusTopDp + 72.dp
+        else statusTopDp + (if (scroll.hidden) 0.dp else 60.dp) + selectorHeight + 12.dp,
         animationSpec = motionSpec(reduceMotion),
         label = "content-top-padding",
     )
@@ -705,7 +712,7 @@ fun AppNavHost(
                             else -> null
                         }
                     },
-                    modifier = Modifier.padding(vertical = 10.dp),
+                    modifier = Modifier.padding(top = 10.dp),
                 )
             }
             }

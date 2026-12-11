@@ -117,7 +117,7 @@ fun SettingsScreen(
                 onSelect = { group = it },
                 label = { it },
                 badgeFor = { null },
-                modifier = Modifier.padding(vertical = 10.dp),
+                modifier = Modifier.padding(top = 10.dp, bottom = 12.dp),
             )
         }
 

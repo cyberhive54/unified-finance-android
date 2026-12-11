@@ -42,7 +42,7 @@ import com.ezfinance.app.ui.theme.LocalAppColors
 fun SettingsList(modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
     LazyColumn(
         modifier.fillMaxSize().padding(horizontal = 10.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
     )
