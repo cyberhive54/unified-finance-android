@@ -384,7 +384,7 @@ fun AppNavHost(
                 NavHost(
                     navController = navController,
                     startDestination = Routes.OVERVIEW,
-                    modifier = Modifier.padding(top = contentTopPadding, bottom = 84.dp),
+                    modifier = Modifier.padding(top = contentTopPadding),
                 ) {
                     composable(Routes.OVERVIEW) {
                         OverviewScreen(

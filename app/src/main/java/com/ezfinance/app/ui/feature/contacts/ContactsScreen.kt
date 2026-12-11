@@ -296,7 +296,7 @@ fun ContactsScreen(viewModel: ContactsViewModel, modifier: Modifier = Modifier) 
             else -> {
                 KpiBand(state)
                 when (state.view) {
-                    ContactView.GRID.key -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize().weight(1f)) {
+                    ContactView.GRID.key -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize().weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
                         items(results, key = { it.contact.id }) { scored ->
                             Pressable(onClick = { viewModel.openDetail(scored.contact.id) }) {
                                 EZCard {
@@ -306,14 +306,14 @@ fun ContactsScreen(viewModel: ContactsViewModel, modifier: Modifier = Modifier) 
                             }
                         }
                     }
-                    ContactView.LIST.key -> LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
+                    ContactView.LIST.key -> LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
                         items(results, key = { it.contact.id }) { scored ->
                             Pressable(onClick = { viewModel.openDetail(scored.contact.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                 HighlightedName(scored.contact.name, state.query)
                             }
                         }
                     }
-                    else -> LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
+                    else -> LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
                         items(results, key = { it.contact.id }) { scored ->
                             Pressable(onClick = { viewModel.openDetail(scored.contact.id) }) {
                                 EZCard {

@@ -261,7 +261,7 @@ fun LedgerScreen(
                 if (visible.isEmpty()) {
                     Text("No ledger entries match these filters.", style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
+                    LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
                         items(page, key = { it.row.id }) { item ->
                             LedgerRow(
                                 item = item,

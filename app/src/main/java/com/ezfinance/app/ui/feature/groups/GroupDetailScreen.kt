@@ -120,7 +120,7 @@ fun GroupDetailScreen(
             )
             else -> {
                 val summary = state.summary!!
-                LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
                     when (tab) {
                         GroupDetailTab.EXPENSES -> {
                             if (summary.expenses.isEmpty()) {

@@ -87,7 +87,7 @@ fun AccountsScreen(viewModel: AccountsViewModel, modifier: Modifier = Modifier) 
                 Text("No accounts yet.", style = MaterialTheme.typography.bodyMedium)
                 EZButton("Add your first account", viewModel::openCreate)
             }
-            else -> LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
+            else -> LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
                 items(state.accounts, key = { it.id }) { account -> AccountCard(account) }
             }
         }

@@ -80,7 +80,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
         modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp),
         state = listState,
         verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+     contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
 
         item {
             GlassCard {

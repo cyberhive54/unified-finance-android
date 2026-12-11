@@ -321,7 +321,7 @@ private fun BudgetLists(
         EZButton("Create a budget", viewModel::openCreate)
         return
     }
-    LazyColumn(modifier, state = listState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(modifier, state = listState, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
         if (state.tab == BudgetTab.ACTIVE.key) {
             groupBudgets(items).forEach { group ->
                 item {

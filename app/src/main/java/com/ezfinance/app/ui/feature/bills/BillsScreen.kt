@@ -230,7 +230,7 @@ fun BillsScreen(
                 Text("No bills yet. Add a bill image to attach it to your ledger.", style = MaterialTheme.typography.bodyMedium)
                 EZButton("Add a bill", viewModel::openCreate)
             }
-            else -> LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
+            else -> LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
                 items(state.bills, key = { it.id }) { bill ->
                     BillRowCard(
                         bill,

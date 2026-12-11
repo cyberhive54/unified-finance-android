@@ -122,7 +122,7 @@ fun GroupsScreen(
                     Spacer(Modifier.height(8.dp))
                     SettleUp(group.suggestions, state.memberNames)
                 }
-                LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
+                LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
                     items(state.groups, key = { it.id }) { group ->
                         GroupCard(group, group.id == state.selectedId) {
                             viewModel.select(group.id)

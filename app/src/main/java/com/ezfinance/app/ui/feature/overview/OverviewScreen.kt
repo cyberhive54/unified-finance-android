@@ -156,7 +156,7 @@ fun OverviewScreen(
             state.snapshot == null -> Text("Nothing to show yet.", style = MaterialTheme.typography.bodyMedium)
             else -> {
                 val snapshot = state.snapshot!!
-                LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
+                LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
                     item { Kpis(snapshot, onNavigate) }
                     item {
                         ProgressCard(

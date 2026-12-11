@@ -507,7 +507,7 @@ fun InboxScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            else -> LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            else -> LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
                 val visibleItems = if (state.query.isBlank()) state.items else state.items.filter { item ->
                     val q = state.query.trim().lowercase()
                     (item.fields.merchant?.lowercase()?.contains(q) == true) ||

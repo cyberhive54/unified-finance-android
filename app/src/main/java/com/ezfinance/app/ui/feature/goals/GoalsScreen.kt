@@ -387,7 +387,7 @@ fun GoalsScreen(viewModel: GoalsViewModel, modifier: Modifier = Modifier) {
                     )
                     EZButton("Create a goal", viewModel::openCreate)
                 } else {
-                    LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
+                    LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
                         listOf(GoalSection.ACTIVE, GoalSection.COMPLETED, GoalSection.ARCHIVED).forEach { section ->
                             val entries = sections[section].orEmpty()
                             if (entries.isNotEmpty()) {

@@ -152,7 +152,7 @@ private fun ColumnScope.ReviewStep(state: ImportScreenState, viewModel: ImportVi
         state.accountId,
         viewModel::onAccountId,
     )
-    LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
+    LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
         itemsIndexed(csv.rows) { index, row ->
             EZCard {
                 Row(Modifier.fillMaxWidth()) {

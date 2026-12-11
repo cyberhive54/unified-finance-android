@@ -108,7 +108,7 @@ fun NotificationsScreen(
                     enabled = state.unread > 0,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
                     items(state.items, key = { it.id }) { item ->
                         Pressable(onClick = { if (item.readAt == null) viewModel.markRead(item.id) }, modifier = Modifier.fillMaxWidth()) {
                             EZCard {

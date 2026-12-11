@@ -121,7 +121,7 @@ fun HistoryScreen(
                         Modifier.fillMaxSize().weight(1f),
                         state = listState,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                     contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
                         items(rows, key = { it.id }) { row ->
                             EZCard {
                                 Text(row.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)

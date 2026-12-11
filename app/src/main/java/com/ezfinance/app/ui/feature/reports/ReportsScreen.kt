@@ -234,7 +234,7 @@ fun ReportsScreen(
             else -> {
                 SummaryBand(state)
                 if (state.snapshot!!.unconverted > 0) UnconvertedBanner(state.snapshot!!.unconverted)
-                LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
+                LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
                     when (state.tab) {
                         ReportTabs.COMBINED -> item { CombinedRows(state, onNavigate) }
                         ReportTabs.PERSONAL -> items(state.snapshot!!.personal.items, key = { it.row.id }) { item ->

@@ -19,6 +19,7 @@ import com.ezfinance.app.ui.theme.EZFinanceTheme
 import com.ezfinance.app.ui.theme.ThemePreferences
 import com.ezfinance.app.ui.theme.ThemeStore
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -26,6 +27,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Register Munim gesture exclusions before the first frame wherever possible:
+        // read the persisted edge settings synchronously (fast, cached DataStore read).
+        val initialPrefs = runCatching {
+            kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                ThemeStore(applicationContext).preferences.first()
+            }
+        }.getOrDefault(ThemePreferences())
+        latestMunimPrefs = initialPrefs
+        updateMunimGestureExclusions(initialPrefs)
         // Munim edge strips own their corner zones: exclude exactly those rects
         // from system gesture dispatch so the pull gesture wins there (and only
         // there). Rects follow the user's Munim edge settings live.
@@ -39,6 +49,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private var latestMunimPrefs: ThemePreferences? = null
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        latestMunimPrefs?.let { updateMunimGestureExclusions(it) }
+    }
 
     override fun onResume() {
         super.onResume()

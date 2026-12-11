@@ -204,7 +204,7 @@ fun TransactionsScreen(
                 if (state.visibleItems.isEmpty()) {
                     Text("No transactions match these filters.", style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState) {
+                    LazyColumn(Modifier.fillMaxSize().weight(1f), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp) ) {
                         items(state.visibleItems, key = { it.id }) { item -> TransactionRow(item) { quickActionItem = item; confirmDelete = false } }
                     }
                 }
