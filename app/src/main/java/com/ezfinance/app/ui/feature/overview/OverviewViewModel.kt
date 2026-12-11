@@ -130,7 +130,10 @@ class OverviewViewModel(
                             current.copy(
                                 isLoading = false,
                                 isRefreshing = false,
-                                error = error.message ?: "Could not load the overview",
+                                error = com.ezfinance.app.data.repository.userVisibleError(
+                                    error,
+                                    "Could not load the overview",
+                                ),
                             )
                         }
                     }

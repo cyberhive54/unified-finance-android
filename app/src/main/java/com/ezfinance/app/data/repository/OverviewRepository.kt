@@ -183,7 +183,7 @@ class SupabaseOverviewDataSource : OverviewDataSource {
         filter { eq("user_id", userId) }
     }.decodeList<GoalLogRow>()
 
-    override suspend fun bills(userId: String) = postgrest["bills"].select {
+    override suspend fun bills(userId: String) = postgrest["ledger_bills"].select {
         filter { eq("user_id", userId) }
     }.decodeList<BillRow>()
 }
