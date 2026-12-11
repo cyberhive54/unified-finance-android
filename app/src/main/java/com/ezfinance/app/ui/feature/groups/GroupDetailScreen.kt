@@ -30,7 +30,7 @@ import com.ezfinance.app.data.repository.ContactsRepository
 import com.ezfinance.app.data.repository.GroupSummary
 import com.ezfinance.app.data.repository.GroupsRepository
 import com.ezfinance.app.ui.common.EZCard
-import com.ezfinance.app.ui.common.EZPillRow
+import com.ezfinance.app.ui.common.SelectorTrack
 import com.ezfinance.app.ui.common.EZErrorState
 import com.ezfinance.app.ui.common.EZSkeleton
 import com.ezfinance.app.ui.common.money
@@ -104,7 +104,7 @@ fun GroupDetailScreen(
     RegisterScrollChrome(listState)
 
     Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        EZPillRow(
+        SelectorTrack(
             options = GroupDetailTab.entries,
             selected = tab,
             onSelect = { tab = it },

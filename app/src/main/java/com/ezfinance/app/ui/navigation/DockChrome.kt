@@ -336,6 +336,10 @@ fun MunimEdgeLayer(
             label = "munim-edge-alpha",
         )
         val lineHeight = heightDp.dp
+        // Visual line never extends above the dock's height (UI_POLISH step 34):
+        // content may only be covered by the dock within its own bounds. The
+        // invisible grab zone still uses the full user-set height.
+        val visualHeight = minOf(heightDp, 60f).dp
         val crossed = pullCrossedHalfway(pull.value, screenWPx)
 
         // Edge lines + gesture hit zones (12dp wide, flush to each edge).
@@ -385,9 +389,9 @@ fun MunimEdgeLayer(
             ) {
                 Box(
                     Modifier
-                        .align(if (side == "left") Alignment.CenterStart else Alignment.CenterEnd)
+                        .align(if (side == "left") Alignment.BottomStart else Alignment.BottomEnd)
                         .width(thicknessDp.dp)
-                        .fillMaxHeight()
+                        .height(visualHeight)
                         .clip(
                             RoundedCornerShape(
                                 topStart = if (side == "right") 6.dp else 0.dp,
@@ -413,7 +417,7 @@ fun MunimEdgeLayer(
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .height(lineHeight)
+                    .height(visualHeight)
                     .width(2.dp),
             ) {
                 Canvas(Modifier.fillMaxSize()) {
@@ -430,7 +434,7 @@ fun MunimEdgeLayer(
             val side = draggingSide ?: "right"
             val thickDp = stretchThicknessDp(thicknessDp, progress).dp
             // Container already pads 12dp at the bottom; centre the bar on the line zone.
-            val barBottom = (lineHeight / 2 - thickDp / 2).coerceAtLeast(0.dp)
+            val barBottom = (visualHeight / 2 - thickDp / 2).coerceAtLeast(0.dp)
             Box(
                 Modifier
                     .align(if (side == "left") Alignment.BottomStart else Alignment.BottomEnd)
@@ -478,7 +482,7 @@ fun MunimEdgeLayer(
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = lineHeight + 14.dp)
+                    .padding(bottom = visualHeight + 14.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (crossed) colors.accent else scheme.surface.copy(alpha = 0.82f))
                     .border(1.dp, if (crossed) colors.accent else scheme.outlineVariant, RoundedCornerShape(999.dp))

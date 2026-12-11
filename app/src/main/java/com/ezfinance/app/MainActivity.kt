@@ -1,7 +1,9 @@
 package com.ezfinance.app
 
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Bundle
+import android.view.WindowInsets
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
@@ -16,13 +18,58 @@ import com.ezfinance.app.ui.navigation.DeepLinkHolder
 import com.ezfinance.app.ui.theme.EZFinanceTheme
 import com.ezfinance.app.ui.theme.ThemePreferences
 import com.ezfinance.app.ui.theme.ThemeStore
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Munim edge strips own their corner zones: exclude exactly those rects
+        // from system gesture dispatch so the pull gesture wins there (and only
+        // there). Rects follow the user's Munim edge settings live.
+        lifecycleScope.launch {
+            ThemeStore(applicationContext).preferences.collect { prefs ->
+                latestMunimPrefs = prefs
+                updateMunimGestureExclusions(prefs)
+            }
+        }
         render(intent)
+    }
+
+    private var latestMunimPrefs: ThemePreferences? = null
+
+    override fun onResume() {
+        super.onResume()
+        latestMunimPrefs?.let { updateMunimGestureExclusions(it) }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) latestMunimPrefs?.let { updateMunimGestureExclusions(it) }
+    }
+
+    private fun updateMunimGestureExclusions(prefs: ThemePreferences) {
+        val decor = window.decorView
+        decor.post {
+            val density = resources.displayMetrics.density
+            val stripWidthPx = (maxOf(12f, prefs.munimEdgeThicknessDp) * density).toInt()
+            val stripHeightPx = (prefs.munimEdgeHeightDp * density).toInt()
+            val navBottom = decor.rootWindowInsets
+                ?.getInsets(WindowInsets.Type.navigationBars())?.bottom ?: 0
+            val bottomY = decor.height - navBottom - (12f * density).toInt()
+            val topY = (bottomY - stripHeightPx).coerceAtLeast(0)
+            val rects = mutableListOf<Rect>()
+            if (prefs.munimEdgeLeftEnabled) {
+                rects += Rect(0, topY, stripWidthPx, bottomY)
+            }
+            if (prefs.munimEdgeRightEnabled) {
+                rects += Rect(decor.width - stripWidthPx, topY, decor.width, bottomY)
+            }
+            decor.setSystemGestureExclusionRects(rects)
+            window.setSystemGestureExclusionRects(rects)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

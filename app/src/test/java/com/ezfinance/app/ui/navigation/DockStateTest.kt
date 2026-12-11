@@ -65,7 +65,7 @@ class DockStateTest {
     @Test
     fun `page labels and hub labels`() {
         assertEquals("Budget", DockGraph.pageLabel(Routes.BUDGET))
-        assertEquals("Dashboard", DockGraph.label(Hubs.DASHBOARD))
+        assertEquals("Home", DockGraph.label(Hubs.DASHBOARD))
         assertEquals("Inbox", DockGraph.label(Hubs.INBOX))
         assertNull(DockGraph.pageLabel(Routes.SETTINGS))
     }

@@ -21,7 +21,7 @@ data class HubPage(val label: String, val route: String)
  */
 object DockGraph {
     val labels = mapOf(
-        Hubs.DASHBOARD to "Dashboard",
+        Hubs.DASHBOARD to "Home",
         Hubs.FINANCE to "Finance",
         Hubs.LEDGER to "Ledger",
         Hubs.SPLITEE to "Splitee",

@@ -506,26 +506,14 @@ fun AppNavHost(
             }
         }
 
-        // Soft fade where scrolled content meets the floating dock (black-band fix).
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(bottom = 68.dp)
-                .height(56.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, MaterialTheme.colorScheme.background.copy(alpha = 0.85f)),
-                    ),
-                ),
-        )
-
         // Header row (scrolls away) + selector bar (stays stuck on top).
+        // NOTE: no fade band above the dock — content is only covered by the
+        // dock itself, within its own bounds (UI_POLISH step 15/34).
         Column(
             Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 10.dp),
         ) {
             Box(
                 Modifier
@@ -602,7 +590,7 @@ fun AppNavHost(
                             else -> null
                         }
                     },
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(vertical = 10.dp),
                 )
             }
         }
@@ -667,6 +655,15 @@ fun AppNavHost(
                         .offset(x = fabX, y = fabY)
                         .alpha(fabAlpha),
                 ) {
+                    AnimatedVisibility(
+                        visible = !shrunk,
+                        enter = fadeIn(motionSpec(reduceMotion)) + expandVertically(motionSpec(reduceMotion)),
+                        exit = fadeOut(motionSpec(reduceMotion)) + shrinkVertically(motionSpec(reduceMotion)),
+                    ) {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                     Pressable(onClick = {
                         navigateTo(Routes.INBOX)
                         pendingScanVersion++
@@ -706,6 +703,8 @@ fun AppNavHost(
                                 modifier = Modifier.size(22.dp),
                             )
                         }
+                    }
+                    }
                     }
                     Pressable(
                         onClick = fabAction,
