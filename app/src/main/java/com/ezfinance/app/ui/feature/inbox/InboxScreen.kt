@@ -50,10 +50,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import android.net.Uri
 import com.ezfinance.app.data.capture.CaptureQueue
+import com.ezfinance.app.data.capture.ScanEnhanceNoKeyException
 import com.ezfinance.app.data.capture.ScanImageIO
+import com.ezfinance.app.data.capture.confidencePctForTier
+import com.ezfinance.app.data.capture.enhanceScanImage
 import com.ezfinance.app.data.capture.processScanBitmap
 import com.ezfinance.app.data.capture.ParserRegistry
 import com.ezfinance.app.data.capture.capturedDate
+import com.ezfinance.app.data.munim.MunimAuditRepository
+import com.ezfinance.app.data.munim.MunimClient
+import com.ezfinance.app.data.munim.MunimStore
 import com.ezfinance.app.data.model.NotificationRow
 import com.ezfinance.app.data.repository.AccountsRepository
 import com.ezfinance.app.data.repository.ActivityRepository
@@ -107,6 +113,7 @@ data class InboxUiState(
     val progress: String? = null,
     val message: String? = null,
     val error: String? = null,
+    val enhancingId: String? = null,
 )
 
 class InboxViewModel(
@@ -235,24 +242,76 @@ class InboxViewModel(
         }
     }
 
-    /** Camera/gallery scan: decode (EXIF-aware), OCR, stage into Detected. */
-    fun scanFromUri(context: Context, uri: Uri) {
-        if (_uiState.value.isBusy) return
-        _uiState.update { it.copy(isBusy = true, progress = "Reading image…", error = null) }
+    /**
+     * Plan C1/G3: explicit-tap Munim enhancement of one scan. Sends the kept
+     * image to the configured provider; the returned fields replace the
+     * Detected fields (still requiring Add/edit re-confirm) at boosted
+     * confidence. Never writes a transaction.
+     */
+    fun enhanceWithMunim(context: Context, item: CapturedItem) {
+        if (_uiState.value.isBusy || _uiState.value.enhancingId != null) return
+        val path = item.fields.originalPath ?: item.fields.thumbPath
+        if (path.isNullOrBlank()) {
+            _uiState.update { it.copy(error = "No image kept for this item to enhance.") }
+            return
+        }
+        _uiState.update { it.copy(enhancingId = item.row.id, error = null, message = null) }
         viewModelScope.launch {
-            val bitmap = withContext(Dispatchers.IO) { ScanImageIO.decodeNormalized(context, uri) }
+            val bitmap = withContext(Dispatchers.IO) {
+                runCatching { ScanImageIO.decodeNormalizedFile(java.io.File(path)) }.getOrNull()
+                    ?: runCatching { BitmapFactory.decodeFile(path) }.getOrNull()
+            }
             if (bitmap == null) {
-                _uiState.update { it.copy(isBusy = false, progress = null, error = "Could not read that image") }
+                _uiState.update { it.copy(enhancingId = null, error = "Couldn't read the scanned image.") }
                 return@launch
             }
-            _uiState.update { it.copy(progress = "Scanning text…") }
-            processScanBitmap(context, capture, bitmap, System.currentTimeMillis()).fold(
-                onSuccess = {
-                    _uiState.update { it.copy(isBusy = false, progress = null, message = "Scanned — review it in Detected.") }
-                    load(context)
+            val result = enhanceScanImage(
+                bitmap = bitmap,
+                store = MunimStore(context.applicationContext),
+                client = MunimClient(),
+                audit = MunimAuditRepository(),
+                auditItemId = item.row.id,
+            )
+            result.fold(
+                onSuccess = { enh ->
+                    val merged = item.fields.copy(
+                        merchant = enh.merchant?.takeIf { it.isNotBlank() } ?: item.fields.merchant,
+                        amount = enh.amount ?: item.fields.amount,
+                        direction = when (enh.direction?.lowercase()) {
+                            "credit", "in" -> "credit"
+                            "debit", "out" -> "debit"
+                            else -> item.fields.direction
+                        },
+                        categoryHint = enh.categoryHint ?: item.fields.categoryHint,
+                        dateStr = enh.dateIso ?: item.fields.dateStr,
+                    )
+                    val newPct = minOf(99, maxOf(confidencePctForTier(item.row.confidence) + 15, 85))
+                    capture.updateDetectedFields(item.row.id, merged, newPct.toString()).fold(
+                        onSuccess = {
+                            _uiState.update {
+                                it.copy(
+                                    enhancingId = null,
+                                    message = "Enhanced with Munim — check the fields before adding.",
+                                )
+                            }
+                            load(context)
+                        },
+                        onFailure = { e ->
+                            _uiState.update { it.copy(enhancingId = null, error = e.message) }
+                        },
+                    )
                 },
                 onFailure = { e ->
-                    _uiState.update { it.copy(isBusy = false, progress = null, error = e.message ?: "Scan failed") }
+                    _uiState.update {
+                        it.copy(
+                            enhancingId = null,
+                            error = if (e is ScanEnhanceNoKeyException) {
+                                "Add a provider key in Settings → Munim to enhance scans."
+                            } else {
+                                "Munim enhance failed: ${e.message}"
+                            },
+                        )
+                    }
                 },
             )
         }
@@ -421,27 +480,12 @@ fun hasSmsPermission(context: Context): Boolean =
 fun InboxScreen(
     viewModel: InboxViewModel = androidx.lifecycle.viewmodel.compose.viewModel { InboxViewModel() },
     modifier: Modifier = Modifier,
-    scanRequestVersion: Int = 0,
-    onScanRequestConsumed: () -> Unit = {},
     onSaveAsBill: (CapturedItem) -> Unit = {},
+    onOpenCaptureScan: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val smsGranted = remember { hasSmsPermission(context) }
-    var showScanPicker by remember { mutableStateOf(false) }
-    var cameraUri by remember { mutableStateOf<Uri?>(null) }
-    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-        if (success) cameraUri?.let { viewModel.scanFromUri(context, it) }
-    }
-    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) viewModel.scanFromUri(context, uri)
-    }
-    LaunchedEffect(scanRequestVersion) {
-        if (scanRequestVersion > 0) {
-            showScanPicker = true
-            onScanRequestConsumed()
-        }
-    }
     LaunchedEffect(Unit) { viewModel.load(context) }
     val listState = rememberLazyListState()
     RegisterScrollChrome(listState)
@@ -469,7 +513,7 @@ fun InboxScreen(
                 }
                 EZButton(
                     "Scan",
-                    onClick = { showScanPicker = true },
+                    onClick = onOpenCaptureScan,
                     enabled = !state.isBusy,
                     modifier = Modifier.weight(1f),
                 )
@@ -580,48 +624,6 @@ fun InboxScreen(
             EZErrorState(message = "Could not load inbox.", onRetry = { viewModel.load(context) })
         }
     }
-    if (showScanPicker) {
-        androidx.compose.material3.ModalBottomSheet(
-            onDismissRequest = { showScanPicker = false },
-            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        ) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    "Scan to add",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                EZButton(
-                    "Take photo",
-                    onClick = {
-                        showScanPicker = false
-                        val dir = java.io.File(context.cacheDir, "scan_images").apply { mkdirs() }
-                        val file = java.io.File(dir, "capture_${System.currentTimeMillis()}.jpg")
-                        val uri = androidx.core.content.FileProvider.getUriForFile(
-                            context,
-                            context.packageName + ".fileprovider",
-                            file,
-                        )
-                        cameraUri = uri
-                        cameraLauncher.launch(uri)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                EZButton(
-                    "Choose from gallery",
-                    onClick = {
-                        showScanPicker = false
-                        galleryLauncher.launch("image/*")
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(4.dp))
-            }
-        }
-    }
 }
 
 @Composable
@@ -677,12 +679,12 @@ private fun DetectedCard(
         }
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Chip(item.row.confidence + " confidence")
+            Chip("${confidencePctForTier(item.row.confidence)}% confidence")
             fields.categoryHint?.let { Chip(it) }
             fields.accountLast4?.let { Chip("··$it") }
             if (item.row.possibleDuplicate) Chip("Possible duplicate")
         }
-        if (item.row.confidence == "low" && item.row.rawBody != null) {
+        if (confidencePctForTier(item.row.confidence) < 75 && item.row.rawBody != null) {
             Spacer(Modifier.height(6.dp))
             Text(
                 item.row.rawBody,
@@ -722,6 +724,15 @@ private fun DetectedCard(
                     TextButton(onClick = { viewModel.dismiss(item, context) }, enabled = !state.isBusy) { Text("Dismiss") }
                     if (item.row.source == "scan") {
                         TextButton(onClick = { onSaveAsBill() }, enabled = !state.isBusy) { Text("Save as bill") }
+                    }
+                }
+                if (item.row.source == "scan") {
+                    Spacer(Modifier.height(2.dp))
+                    TextButton(
+                        onClick = { viewModel.enhanceWithMunim(context, item) },
+                        enabled = !state.isBusy && state.enhancingId == null,
+                    ) {
+                        Text(if (state.enhancingId == item.row.id) "Enhancing…" else "Enhance with Munim")
                     }
                 }
             }

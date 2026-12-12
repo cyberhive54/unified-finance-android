@@ -52,6 +52,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ezfinance.app.data.capture.GroupRef
 import com.ezfinance.app.data.capture.VoiceParse
+import com.ezfinance.app.data.capture.captureActionLabels
 import com.ezfinance.app.data.capture.VoiceRecognizer
 import com.ezfinance.app.data.capture.parseVoice
 import com.ezfinance.app.data.capture.voiceErrorMessage
@@ -205,13 +206,12 @@ fun VoiceSheet(
     LaunchedEffect(Unit) {
         if (permissionGranted) viewModel.startListening() else viewModel.markPermissionDenied()
     }
+    // TO_MUNIM hands the transcript straight to chat. LOCAL stops at the
+    // confidence review below (plan C1): Add routes to the review drawer,
+    // escalation sends this transcript to Munim — labels only, same sizes.
     LaunchedEffect(state.phase, state.parse, state.transcript) {
-        if (state.phase == VoicePhase.Done) {
-            if (mode == VoiceMode.TO_MUNIM) {
-                if (state.transcript.isNotBlank()) onTranscriptForMunim(state.transcript)
-            } else {
-                state.parse?.let(onParsed)
-            }
+        if (state.phase == VoicePhase.Done && mode == VoiceMode.TO_MUNIM) {
+            if (state.transcript.isNotBlank()) onTranscriptForMunim(state.transcript)
         }
     }
 
@@ -302,6 +302,13 @@ fun VoiceSheet(
                     color = MaterialTheme.colorScheme.error,
                     textAlign = TextAlign.Center,
                 )
+                state.phase == VoicePhase.Done -> Text(
+                    "“${state.transcript}”",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
                 else -> Text(
                     "Say the amount and what it was for, like “paanch sau sabzi par kharch kiye”.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -353,6 +360,73 @@ fun VoiceSheet(
                     modifier = Modifier.weight(1f),
                 )
             }
+            state.phase == VoicePhase.Done && state.parse != null -> {
+                val parse = state.parse!!
+                val noun = when {
+                    parse.groupId != null -> "expense"
+                    parse.contactName != null -> "entry"
+                    else -> "transaction"
+                }
+                val labels = captureActionLabels(parse.confidencePct, noun, "Send transcript to Munim")
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (parse.amountMissing) {
+                        Text(
+                            "Amount not heard — check the field in the next step",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    } else {
+                        Text(
+                            "Amount: ${formatCaptureAmount(parse.amount ?: 0.0)} · ${if (parse.direction == "in") "money in" else "money out"}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    parse.merchant?.let {
+                        Text("For: $it", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    parse.contactName?.let {
+                        Text("With: $it", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    parse.groupName?.let {
+                        Text("Split in: $it", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (parse.needsGroupPick) {
+                        Text(
+                            "Split — pick the group in the review step",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    parse.categoryHint?.let {
+                        Text("Category: $it", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(
+                        "Local confidence ${parse.confidencePct}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    EZButton(
+                        labels.primary,
+                        onClick = {
+                            if (labels.escalationIsPrimary) onTranscriptForMunim(state.transcript) else onParsed(parse)
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                    )
+                    GlassButton(
+                        labels.secondary,
+                        onClick = {
+                            if (labels.escalationIsPrimary) onParsed(parse) else onTranscriptForMunim(state.transcript)
+                        },
+                        kind = GlassButtonKind.Secondary,
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                    )
+                }
+            }
             state.phase == VoicePhase.Error -> Column(
                 Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -375,3 +449,7 @@ fun VoiceSheet(
         Spacer(Modifier.height(8.dp))
     }
 }
+
+/** Whole-number amounts read cleaner in previews ("640", not "640.00"). */
+internal fun formatCaptureAmount(amount: Double): String =
+    if (amount % 1.0 == 0.0) amount.toInt().toString() else "%.2f".format(amount)

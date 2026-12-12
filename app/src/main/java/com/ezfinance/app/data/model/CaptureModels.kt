@@ -44,6 +44,13 @@ data class CapturedStatusUpdate(
     @SerialName("raw_body") val rawBody: String? = null,
 )
 
+/** Replaces parsed fields + confidence on a still-detected item (Munim scan enhancement). */
+@Serializable
+data class CapturedParsedUpdate(
+    val parsed: JsonObject,
+    val confidence: String,
+)
+
 /** Parsed fields carried inside the `parsed` jsonb column. */
 data class CapturedFields(
     val amount: Double = 0.0,

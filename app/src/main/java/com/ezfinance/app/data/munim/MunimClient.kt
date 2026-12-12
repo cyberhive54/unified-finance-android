@@ -26,17 +26,43 @@ data class MunimChatMessage(
     val content: String,
     val toolCalls: List<MunimToolCall> = emptyList(),
     val toolCallId: String? = null,
+    /** Vision payload (user messages only): data URLs sent as image_url parts. */
+    val imageDataUrls: List<String> = emptyList(),
 )
+
+/** Normalized token usage (OpenAI prompt/completion and Anthropic input/output spellings). */
+data class MunimUsage(
+    val inputTokens: Int? = null,
+    val outputTokens: Int? = null,
+    val totalTokens: Int? = null,
+) {
+    fun resolvedTotal(): Int? =
+        totalTokens ?: if (inputTokens != null && outputTokens != null) inputTokens + outputTokens else null
+}
+
+fun addUsage(acc: MunimUsage?, next: MunimUsage?): MunimUsage? {
+    if (next == null) return acc
+    if (acc == null) return next
+    fun sum(a: Int?, b: Int?): Int? = if (a == null && b == null) null else (a ?: 0) + (b ?: 0)
+    val input = sum(acc.inputTokens, next.inputTokens)
+    val output = sum(acc.outputTokens, next.outputTokens)
+    return MunimUsage(
+        inputTokens = input,
+        outputTokens = output,
+        // Once both sides are known their sum is the accurate total; otherwise
+        // fall back to summing provider-reported totals.
+        totalTokens = if (input != null && output != null) input + output else sum(acc.totalTokens, next.totalTokens),
+    )
+}
 
 data class MunimReply(
     val message: MunimChatMessage,
-    val promptTokens: Int = 0,
-    val completionTokens: Int = 0,
+    val usage: MunimUsage? = null,
 )
 
 data class MunimToolDef(val name: String, val description: String, val parametersJson: String)
 
-class MunimException(message: String) : Exception(message)
+class MunimException(message: String, val status: Int? = null) : Exception(message)
 
 /**
  * OpenAI-compatible chat client over HttpURLConnection (no new dependency).
@@ -63,14 +89,14 @@ class MunimClient(private val io: CoroutineDispatcher = Dispatchers.IO) {
     }
 
     suspend fun chat(
-        settings: MunimSettings,
+        profile: MunimProfile,
         apiKey: String,
         messages: List<MunimChatMessage>,
         tools: List<MunimToolDef>,
     ): MunimReply = withContext(io) {
         val body = buildJsonObject {
-            put("model", settings.model)
-            put("temperature", 0.2)
+            put("model", profile.model)
+            // No temperature: newer Anthropic-compat models reject temp < 1 (400).
             putJsonArray("messages") {
                 messages.forEach { message ->
                     val entry = buildJsonObject {
@@ -78,6 +104,19 @@ class MunimClient(private val io: CoroutineDispatcher = Dispatchers.IO) {
                         if (message.role == "tool") {
                             put("content", message.content)
                             message.toolCallId?.let { put("tool_call_id", it) }
+                        } else if (message.imageDataUrls.isNotEmpty()) {
+                            putJsonArray("content") {
+                                add(buildJsonObject {
+                                    put("type", "text")
+                                    put("text", message.content)
+                                })
+                                message.imageDataUrls.forEach { url ->
+                                    add(buildJsonObject {
+                                        put("type", "image_url")
+                                        putJsonObject("image_url") { put("url", url) }
+                                    })
+                                }
+                            }
                         } else {
                             put("content", message.content)
                         }
@@ -114,13 +153,36 @@ class MunimClient(private val io: CoroutineDispatcher = Dispatchers.IO) {
                 }
             }
         }
-        val response = postJson(endpoint(settings.baseUrl, "chat/completions"), apiKey, body.toString())
+        val response = postJson(endpoint(profile.baseUrl, "chat/completions"), apiKey, body.toString())
         parseReply(response)
     }
 
-    suspend fun testConnection(settings: MunimSettings, apiKey: String): Result<String> = runCatching {
+    /** OpenRouter's public model list (no auth), sorted slugs. Cached by the caller. */
+    suspend fun fetchOpenRouterModels(): List<String> = withContext(io) {
+        val url = endpoint(MunimPreset.OPENROUTER.baseUrl, "models")
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 30_000
+        }
+        connection = conn
+        try {
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw MunimException("OpenRouter returned HTTP $code", code)
+            val data = runCatching { json.parseToJsonElement(text).jsonObject["data"]?.jsonArray }.getOrNull()
+            data?.mapNotNull { it.jsonObject["id"]?.jsonPrimitive?.contentOrNull }
+                ?.filter { it.isNotBlank() }?.sorted().orEmpty()
+        } finally {
+            connection = null
+            conn.disconnect()
+        }
+    }
+
+    suspend fun testConnection(profile: MunimProfile, apiKey: String): Result<String> = runCatching {
         withContext(io) {
-            val url = endpoint(settings.baseUrl, "models")
+            val url = endpoint(profile.baseUrl, "models")
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 setRequestProperty("Authorization", "Bearer $apiKey")
@@ -133,10 +195,10 @@ class MunimClient(private val io: CoroutineDispatcher = Dispatchers.IO) {
                 val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
                     ?.bufferedReader()?.use { it.readText() }.orEmpty()
                 if (code !in 200..299) error("Endpoint returned HTTP $code")
-                if ("${settings.model}" !in text && settings.model.isNotBlank()) {
-                    "Connected. Note: model '${settings.model}' was not listed by /models."
+                if ("${profile.model}" !in text && profile.model.isNotBlank()) {
+                    "Connected. Note: model '${profile.model}' was not listed by /models."
                 } else {
-                    "Connected to ${settings.baseUrl}."
+                    "Connected to ${profile.baseUrl}."
                 }
             } finally {
                 connection = null
@@ -164,7 +226,7 @@ class MunimClient(private val io: CoroutineDispatcher = Dispatchers.IO) {
                 val detail = runCatching {
                     json.parseToJsonElement(text).jsonObject["error"]?.jsonObject?.get("message")?.jsonPrimitive?.content
                 }.getOrNull()
-                throw MunimException(detail ?: "Provider returned HTTP $code")
+                throw MunimException(detail ?: "Provider returned HTTP $code", code)
             }
             return text
         } finally {
@@ -194,11 +256,18 @@ class MunimClient(private val io: CoroutineDispatcher = Dispatchers.IO) {
                 }
             }.getOrDefault(emptyList())
         }.orEmpty()
-        val usage = root["usage"]?.jsonObject
+        val usageObj = root["usage"]?.jsonObject
+        fun usageInt(vararg names: String): Int? = names.firstNotNullOfOrNull { name ->
+            usageObj?.get(name)?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+        }
+        val usage = MunimUsage(
+            inputTokens = usageInt("prompt_tokens", "input_tokens"),
+            outputTokens = usageInt("completion_tokens", "output_tokens"),
+            totalTokens = usageInt("total_tokens"),
+        ).takeIf { it.inputTokens != null || it.outputTokens != null || it.totalTokens != null }
         return MunimReply(
             message = MunimChatMessage(role = "assistant", content = content, toolCalls = toolCalls),
-            promptTokens = usage?.get("prompt_tokens")?.jsonPrimitive?.content?.toIntOrNull() ?: 0,
-            completionTokens = usage?.get("completion_tokens")?.jsonPrimitive?.content?.toIntOrNull() ?: 0,
+            usage = usage,
         )
     }
 }

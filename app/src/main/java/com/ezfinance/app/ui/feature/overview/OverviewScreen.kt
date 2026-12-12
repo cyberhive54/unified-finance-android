@@ -376,7 +376,8 @@ private fun BalanceCard(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clickable { onAccounts() },
+            softWrap = false,
+            modifier = Modifier.fillMaxWidth().clickable { onAccounts() },
         )
         if (savingsRate != null) {
             Row(Modifier.padding(top = 2.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -454,6 +455,8 @@ private fun LedgerCard(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            softWrap = false,
+            modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

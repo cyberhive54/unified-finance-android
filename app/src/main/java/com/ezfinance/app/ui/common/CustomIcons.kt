@@ -178,3 +178,91 @@ val ScanIcon: ImageVector by lazy {
         }
     }.build()
 }
+
+/** Paperclip for the Munim attachment action. */
+val ClipIcon: ImageVector by lazy {
+    ImageVector.Builder(name = "Clip", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(21.4f, 11.1f)
+            lineTo(12.3f, 20.2f)
+            curveTo(9.4f, 23.1f, 3.5f, 17.3f, 6.4f, 14.4f)
+            lineTo(15.0f, 5.8f)
+            curveTo(17.9f, 2.9f, 22.2f, 7.2f, 19.3f, 10.2f)
+            lineTo(10.7f, 18.7f)
+            curveTo(8.8f, 20.6f, 5.0f, 16.9f, 6.9f, 15.0f)
+            lineTo(14.0f, 7.9f)
+        }
+    }.build()
+}
+
+/** Camera for the Munim capture action. */
+val CameraIcon: ImageVector by lazy {
+    ImageVector.Builder(name = "Camera", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(14.5f, 4f)
+            lineTo(9.5f, 4f)
+            lineTo(7f, 7f)
+            lineTo(4f, 7f)
+            curveTo(2.9f, 7f, 2f, 7.9f, 2f, 9f)
+            lineTo(2f, 18f)
+            curveTo(2f, 19.1f, 2.9f, 20f, 4f, 20f)
+            lineTo(20f, 20f)
+            curveTo(21.1f, 20f, 22f, 19.1f, 22f, 18f)
+            lineTo(22f, 9f)
+            curveTo(22f, 7.9f, 21.1f, 7f, 20f, 7f)
+            lineTo(17f, 7f)
+            lineTo(14.5f, 4f)
+            close()
+            moveTo(12f, 10f)
+            curveTo(13.7f, 10f, 15f, 11.3f, 15f, 13f)
+            curveTo(15f, 14.7f, 13.7f, 16f, 12f, 16f)
+            curveTo(10.3f, 16f, 9f, 14.7f, 9f, 13f)
+            curveTo(9f, 11.3f, 10.3f, 10f, 12f, 10f)
+            close()
+        }
+    }.build()
+}
+
+/** Arrow-up send glyph for the merged Munim bar button. */
+val SendArrowIcon: ImageVector by lazy {
+    ImageVector.Builder(name = "SendArrow", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2.0f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(12f, 19f)
+            lineTo(12f, 5f)
+            moveTo(6f, 11f)
+            lineTo(12f, 5f)
+            lineTo(18f, 11f)
+        }
+    }.build()
+}
+
+/** Filled square stop glyph for the listening state. */
+val StopIcon: ImageVector by lazy {
+    ImageVector.Builder(name = "Stop", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(7f, 7f)
+            lineTo(17f, 7f)
+            lineTo(17f, 17f)
+            lineTo(7f, 17f)
+            close()
+        }
+    }.build()
+}

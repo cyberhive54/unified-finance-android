@@ -126,9 +126,11 @@ private data class SettlementInsert(
 
 /**
  * Allowlisted Munim tools (plan §5.3). No arbitrary query/SQL/URL. Reads run
- * automatically; creates execute with Undo; edits/deletes/batch/settle return
- * a [PendingMunimAction] that only the human-facing confirmation sheet can run.
- * Amounts are validated by the same repository validators as manual flows.
+ * automatically; EVERY write (create/edit/delete/settle) returns a
+ * [PendingMunimAction] that only the human-facing confirmation card can run
+ * (review-before-adding, user decision 2026-12-12) — approved writes keep
+ * their Undo actions. Amounts are validated by the same repository
+ * validators as manual flows.
  */
 class MunimToolRegistry(
     private val transactions: TransactionsRepository = TransactionsRepository(),
@@ -323,112 +325,169 @@ class MunimToolRegistry(
             }
         }))
 
-        // ---------- Creates (execute + Undo) ----------
+        // ---------- Creates (review-gated: nothing writes until the user approves) ----------
         "add_transaction" -> {
             val description = args.str("description") ?: return ToolOutcome.Error("description is required")
             val amount = args.num("amount") ?: return ToolOutcome.Error("amount is required")
             val direction = args.str("direction") ?: return ToolOutcome.Error("direction (in/out) is required")
             val accountId = args.str("accountId") ?: return ToolOutcome.Error("accountId is required — use account_balances/search_transactions to find one")
-            val created = transactions.create(
-                TransactionInput(
-                    description = description, amount = amount, direction = direction,
-                    date = args.str("date") ?: LocalDate.now().toString(),
-                    accountId = accountId, categoryId = args.str("categoryId"),
-                ),
-            ).getOrThrow()
-            ToolOutcome.Auto(ToolAuto(
-                resultText = jsonText { put("id", created.id); put("description", created.description); put("amount", created.amount) },
-                undo = UndoAction("delete_transaction", created.id),
-                resultId = created.id,
+            val date = args.str("date") ?: LocalDate.now().toString()
+            val categoryId = args.str("categoryId")
+            ToolOutcome.Confirm(PendingMunimAction(
+                toolName = name,
+                title = if (direction == "in") "Add income" else "Add expense",
+                diffLines = buildList {
+                    add("Add: $description · $amount · $direction · $date")
+                    add("Account: $accountId")
+                    categoryId?.let { add("Category: $it") }
+                },
+                beforeText = "Nothing recorded yet",
+                execute = {
+                    val created = transactions.create(
+                        TransactionInput(description, amount, direction, date, accountId, categoryId),
+                    ).getOrThrow()
+                    ToolAuto(
+                        resultText = jsonText { put("id", created.id); put("description", created.description); put("amount", created.amount) },
+                        undo = UndoAction("delete_transaction", created.id),
+                        resultId = created.id,
+                    )
+                },
             ))
         }
         "add_ledger_entry" -> {
             val amount = args.num("amount") ?: return ToolOutcome.Error("amount is required")
             val direction = args.str("direction") ?: return ToolOutcome.Error("direction required: in = You Gave, out = You Got")
-            val created = ledger.create(
-                LedgerInput(
-                    amount = amount, direction = direction, contactId = args.str("contactId"),
-                    date = args.str("date") ?: LocalDate.now().toString(),
-                    description = args.str("description").orEmpty(),
-                ),
-            ).getOrThrow()
-            ToolOutcome.Auto(ToolAuto(
-                resultText = jsonText { put("id", created.row.id) },
-                undo = UndoAction("delete_ledger", created.row.id),
-                resultId = created.row.id,
+            val contactId = args.str("contactId")
+            val date = args.str("date") ?: LocalDate.now().toString()
+            val description = args.str("description").orEmpty()
+            ToolOutcome.Confirm(PendingMunimAction(
+                toolName = name, title = "Add ledger entry",
+                diffLines = buildList {
+                    add("Add entry: $amount · $direction · $date")
+                    contactId?.let { add("Contact: $it") }
+                    if (description.isNotBlank()) add("Description: $description")
+                },
+                beforeText = "Nothing recorded yet",
+                execute = {
+                    val created = ledger.create(
+                        LedgerInput(amount, direction, contactId, date, description),
+                    ).getOrThrow()
+                    ToolAuto(
+                        resultText = jsonText { put("id", created.row.id) },
+                        undo = UndoAction("delete_ledger", created.row.id),
+                        resultId = created.row.id,
+                    )
+                },
             ))
         }
         "create_budget" -> {
-            val created = budgets.create(
-                BudgetInput(
-                    name = args.str("name") ?: return ToolOutcome.Error("name is required"),
-                    amount = args.num("amount") ?: return ToolOutcome.Error("amount is required"),
-                    currency = args.str("currency") ?: "INR",
-                    period = args.str("period") ?: "monthly",
-                ),
-            ).getOrThrow()
-            ToolOutcome.Auto(ToolAuto(
-                resultText = jsonText { put("id", created.budget.id) },
-                undo = UndoAction("delete_budget", created.budget.id),
-                resultId = created.budget.id,
+            val budgetName = args.str("name") ?: return ToolOutcome.Error("name is required")
+            val amount = args.num("amount") ?: return ToolOutcome.Error("amount is required")
+            val currency = args.str("currency") ?: "INR"
+            val period = args.str("period") ?: "monthly"
+            ToolOutcome.Confirm(PendingMunimAction(
+                toolName = name, title = "Create budget",
+                diffLines = listOf("Create: $budgetName · $amount $currency · $period"),
+                beforeText = "Nothing recorded yet",
+                execute = {
+                    val created = budgets.create(BudgetInput(budgetName, amount, currency, period)).getOrThrow()
+                    ToolAuto(
+                        resultText = jsonText { put("id", created.budget.id) },
+                        undo = UndoAction("delete_budget", created.budget.id),
+                        resultId = created.budget.id,
+                    )
+                },
             ))
         }
         "create_goal" -> {
-            val created = goals.create(
-                GoalInput(
-                    name = args.str("name") ?: return ToolOutcome.Error("name is required"),
-                    targetAmount = args.num("targetAmount") ?: return ToolOutcome.Error("targetAmount is required"),
-                    currency = args.str("currency") ?: "INR",
-                    endDate = args.str("endDate"),
-                ),
-            ).getOrThrow()
-            ToolOutcome.Auto(ToolAuto(
-                resultText = jsonText { put("id", created.goal.id) },
-                undo = UndoAction("delete_goal", created.goal.id),
-                resultId = created.goal.id,
+            val goalName = args.str("name") ?: return ToolOutcome.Error("name is required")
+            val target = args.num("targetAmount") ?: return ToolOutcome.Error("targetAmount is required")
+            val currency = args.str("currency") ?: "INR"
+            val endDate = args.str("endDate")
+            ToolOutcome.Confirm(PendingMunimAction(
+                toolName = name, title = "Create goal",
+                diffLines = buildList {
+                    add("Create: $goalName · target $target $currency")
+                    endDate?.let { add("Deadline: $it") }
+                },
+                beforeText = "Nothing recorded yet",
+                execute = {
+                    val created = goals.create(GoalInput(goalName, target, currency, endDate)).getOrThrow()
+                    ToolAuto(
+                        resultText = jsonText { put("id", created.goal.id) },
+                        undo = UndoAction("delete_goal", created.goal.id),
+                        resultId = created.goal.id,
+                    )
+                },
             ))
         }
         "contribute_to_goal" -> {
             val goalId = args.str("goalId") ?: return ToolOutcome.Error("goalId is required")
             val amount = args.num("amount") ?: return ToolOutcome.Error("amount is required")
             val mode = args.str("mode") ?: "add"
-            goals.contribute(goalId, amount, mode).getOrThrow()
-            val reverse = if (mode == "add") "deduct" else "add"
-            ToolOutcome.Auto(ToolAuto(
-                resultText = jsonText { put("goalId", goalId); put("mode", mode); put("amount", amount) },
-                undo = UndoAction("contribute_reverse", goalId, "$reverse:$amount"),
-                resultId = goalId,
+            val goalName = goals.load().getOrThrow().goals.firstOrNull { it.goal.id == goalId }?.goal?.name
+                ?: return ToolOutcome.Error("Goal $goalId not found")
+            ToolOutcome.Confirm(PendingMunimAction(
+                toolName = name,
+                title = if (mode == "deduct") "Deduct from goal" else "Contribute to goal",
+                diffLines = listOf("$mode $amount to '$goalName'"),
+                beforeText = "Goal unchanged yet",
+                execute = {
+                    goals.contribute(goalId, amount, mode).getOrThrow()
+                    val reverse = if (mode == "add") "deduct" else "add"
+                    ToolAuto(
+                        resultText = jsonText { put("goalId", goalId); put("mode", mode); put("amount", amount) },
+                        undo = UndoAction("contribute_reverse", goalId, "$reverse:$amount"),
+                        resultId = goalId,
+                    )
+                },
             ))
         }
         "create_contact" -> {
-            val created = contacts.create(
-                ContactInput(
-                    name = args.str("name") ?: return ToolOutcome.Error("name is required"),
-                    type = args.str("type") ?: "other",
-                    phone = args.str("phone"), email = args.str("email"),
-                ),
-            ).getOrThrow()
-            ToolOutcome.Auto(ToolAuto(
-                resultText = jsonText { put("id", created.contact.id) },
-                undo = UndoAction("delete_contact", created.contact.id),
-                resultId = created.contact.id,
+            val contactName = args.str("name") ?: return ToolOutcome.Error("name is required")
+            val type = args.str("type") ?: "other"
+            val phone = args.str("phone")
+            val email = args.str("email")
+            ToolOutcome.Confirm(PendingMunimAction(
+                toolName = name, title = "Create contact",
+                diffLines = buildList {
+                    add("Create: $contactName · $type")
+                    phone?.let { add("Phone: $it") }
+                    email?.let { add("Email: $it") }
+                },
+                beforeText = "Nothing recorded yet",
+                execute = {
+                    val created = contacts.create(ContactInput(contactName, type, phone, email)).getOrThrow()
+                    ToolAuto(
+                        resultText = jsonText { put("id", created.contact.id) },
+                        undo = UndoAction("delete_contact", created.contact.id),
+                        resultId = created.contact.id,
+                    )
+                },
             ))
         }
         "create_group" -> {
-            val userId = userIdProvider()
-            val name = args.str("name") ?: return ToolOutcome.Error("name is required")
+            val groupName = args.str("name") ?: return ToolOutcome.Error("name is required")
             val currency = args.str("currency") ?: "INR"
-            val row = SupabaseProvider.client.postgrest["groups"]
-                .insert(GroupInsert(userId, name, currency, listOf(userId)))
-                .decodeSingle<IdRow>()
-            SupabaseProvider.client.postgrest["group_members"].insert(GroupMemberInsert(row.id, userId))
-            ToolOutcome.Auto(ToolAuto(
-                resultText = jsonText { put("id", row.id); put("name", name) },
-                undo = UndoAction("delete_group", row.id),
-                resultId = row.id,
+            ToolOutcome.Confirm(PendingMunimAction(
+                toolName = name, title = "Create group",
+                diffLines = listOf("Create: $groupName · $currency", "You will be the owner."),
+                beforeText = "Nothing recorded yet",
+                execute = {
+                    val userId = userIdProvider()
+                    val row = SupabaseProvider.client.postgrest["groups"]
+                        .insert(GroupInsert(userId, groupName, currency, listOf(userId)))
+                        .decodeSingle<IdRow>()
+                    SupabaseProvider.client.postgrest["group_members"].insert(GroupMemberInsert(row.id, userId))
+                    ToolAuto(
+                        resultText = jsonText { put("id", row.id); put("name", groupName) },
+                        undo = UndoAction("delete_group", row.id),
+                        resultId = row.id,
+                    )
+                },
             ))
         }
-        "add_group_expense" -> addGroupExpense(args)
+        "add_group_expense" -> confirmGroupExpense(args)
         "add_bill" -> ToolOutcome.Error(
             "Bills need a photo. Ask the user to add the bill from the Ledger → Bills screen instead.",
         )
@@ -590,7 +649,8 @@ class MunimToolRegistry(
         ))
     }
 
-    private suspend fun addGroupExpense(args: JsonObject): ToolOutcome {
+    /** Review-gated group expense: validate + diff now, write only on approval. */
+    private suspend fun confirmGroupExpense(args: JsonObject): ToolOutcome {
         val groupId = args.str("groupId") ?: return ToolOutcome.Error("groupId is required")
         val title = args.str("title") ?: return ToolOutcome.Error("title is required")
         val amount = args.num("amount") ?: return ToolOutcome.Error("amount is required")
@@ -603,6 +663,32 @@ class MunimToolRegistry(
         }
         if (payer !in members) return ToolOutcome.Error("payerUserId must be included in memberUserIds")
         if (members.isEmpty()) return ToolOutcome.Error("No members to split with")
+        val share = amount / members.size
+        val shareText = "%.2f".format(share)
+        return ToolOutcome.Confirm(PendingMunimAction(
+            toolName = "add_group_expense",
+            title = "Split \"$title\"",
+            diffLines = buildList {
+                add("Group: ${summary.name} · total $amount $currency")
+                add("Equal split · ${members.size} people · share $shareText $currency")
+                members.forEach { member ->
+                    add(if (member == payer) "Paid by $member: $shareText" else "$member owes: $shareText")
+                }
+            },
+            beforeText = "Nothing recorded yet",
+            execute = { executeGroupExpense(args, groupId, title, amount, currency, payer, members) },
+        ))
+    }
+
+    private suspend fun executeGroupExpense(
+        args: JsonObject,
+        groupId: String,
+        title: String,
+        amount: Double,
+        currency: String,
+        payer: String,
+        members: List<String>,
+    ): ToolAuto {
         // Write path lives in GroupsRepository (equal split, remainder to payer).
         val expenseId = groups.createExpense(
             groupId = groupId,
@@ -613,14 +699,14 @@ class MunimToolRegistry(
             memberIds = members,
             payerUserId = payer,
         ).getOrThrow()
-        return ToolOutcome.Auto(ToolAuto(
+        return ToolAuto(
             resultText = jsonText { put("id", expenseId); put("title", title); put("amount", amount); put("splitWith", members.size) },
             undo = UndoAction("delete_group_expense", expenseId),
             resultId = expenseId,
-        ))
+        )
     }
 
-    /** Undo an auto-create via its inverse repository operation. */
+    /** Undo an approved write via its inverse repository operation. */
     suspend fun undo(action: UndoAction): Result<String> = runCatching {
         when (action.kind) {
             "delete_transaction" -> { transactions.softDelete(action.targetId).getOrThrow(); "Transaction deleted (undo)." }

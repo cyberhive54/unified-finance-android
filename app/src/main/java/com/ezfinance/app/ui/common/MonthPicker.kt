@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -136,17 +138,30 @@ fun MonthPickerDialog(
                 .clip(RoundedCornerShape(28.dp))
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
-                .padding(24.dp),
+                .padding(horizontal = 16.dp, vertical = 24.dp),
         ) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { display = display.minusMonths(1) }) {
+                    IconButton(onClick = { display = display.minusMonths(1) }, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month")
                     }
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
-                        Box {
-                            TextButton(onClick = { monthsOpen = true }) {
-                                Text(display.format(monthFmt), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                    Row(Modifier.weight(1f)) {
+                        Box(Modifier.weight(1f)) {
+                            TextButton(
+                                onClick = { monthsOpen = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    display.format(monthFmt),
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    softWrap = false,
+                                    modifier = Modifier.weight(1f),
+                                )
                                 Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
                             }
                             DropdownMenu(expanded = monthsOpen, onDismissRequest = { monthsOpen = false }) {
@@ -162,8 +177,11 @@ fun MonthPickerDialog(
                             }
                         }
                         Box {
-                            TextButton(onClick = { yearsOpen = true }) {
-                                Text(display.year.toString(), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                            TextButton(
+                                onClick = { yearsOpen = true },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                            ) {
+                                Text(display.year.toString(), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
                                 Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
                             }
                             DropdownMenu(expanded = yearsOpen, onDismissRequest = { yearsOpen = false }) {
@@ -179,7 +197,7 @@ fun MonthPickerDialog(
                             }
                         }
                     }
-                    IconButton(onClick = { display = display.plusMonths(1) }) {
+                    IconButton(onClick = { display = display.plusMonths(1) }, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next month")
                     }
                 }

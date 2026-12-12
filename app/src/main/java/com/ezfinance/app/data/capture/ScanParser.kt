@@ -12,7 +12,17 @@ data class ScanResult(
     val parsed: ParsedCapture,
     val kind: ScanKind,
     val dateIso: String? = null,
-)
+) {
+    /** Numeric local confidence from template fields matched (plan C1). */
+    val confidencePct: Int
+        get() = scanConfidencePct(
+            amountPresent = parsed.amount > 0,
+            directionKnown = parsed.direction.isNotBlank(),
+            merchantPresent = !parsed.merchant.isNullOrBlank(),
+            datePresent = dateIso != null,
+            ocrTextLength = Int.MAX_VALUE,
+        )
+}
 
 private val upiMarkers = listOf("upi", "gpay", "google pay", "phonepe", "phone pe", "paytm", "bhim", "paid to", "payment successful", "txn id", "utr")
 
@@ -48,13 +58,15 @@ private fun scanRef(fullText: String): String? =
         ?: Regex("""(?:UTR|Txn(?:action)?\s*ID|Transaction\s*ID|Ref(?:erence)?\s*(?:No\.?|ID|Number)?)[:#]?\s*([A-Za-z0-9]{6,22})""", RegexOption.IGNORE_CASE)
             .find(fullText)?.groupValues?.get(1)
 
-private fun confidenceForFields(amount: Boolean, direction: Boolean, extraFields: Int): String = when {
-    amount && direction && extraFields >= 2 -> "high"
-    amount && direction && extraFields == 1 -> "medium"
-    amount && direction -> "medium"
-    amount -> "low"
-    else -> "low"
-}
+private fun confidenceForFields(
+    amountPresent: Boolean,
+    directionKnown: Boolean,
+    merchantPresent: Boolean,
+    datePresent: Boolean,
+    ocrTextLength: Int,
+): String = tierForPct(
+    scanConfidencePct(amountPresent, directionKnown, merchantPresent, datePresent, ocrTextLength),
+)
 
 private fun largestAmount(fullText: String): Double? = amountMatches(fullText).maxOrNull()
 
@@ -124,7 +136,6 @@ fun parseScan(lines: List<String>): ScanResult? {
     if (amount == null) return null
     val resolvedDirection = direction?.takeIf { it.isNotBlank() } ?: ""
     val ref = scanRef(fullText)
-    val extraFields = listOfNotNull(merchant, ref, dateIso, accountLast4(fullText)).size
     val parsed = ParsedCapture(
         amount = amount,
         direction = resolvedDirection,
@@ -133,7 +144,13 @@ fun parseScan(lines: List<String>): ScanResult? {
         ref = ref,
         balanceAfter = balanceAfter(fullText),
         categoryHint = categoryHintFor(fullText),
-        confidence = confidenceForFields(amount = true, direction = resolvedDirection.isNotBlank(), extraFields = extraFields),
+        confidence = confidenceForFields(
+            amountPresent = true,
+            directionKnown = resolvedDirection.isNotBlank(),
+            merchantPresent = !merchant.isNullOrBlank(),
+            datePresent = dateIso != null,
+            ocrTextLength = fullText.length,
+        ),
     )
     return ScanResult(parsed = parsed, kind = kind, dateIso = dateIso)
 }

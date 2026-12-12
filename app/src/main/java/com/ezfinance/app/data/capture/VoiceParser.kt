@@ -28,7 +28,10 @@ data class VoiceParse(
     val needsGroupPick: Boolean = false,
     val amountMissing: Boolean = false,
     val note: String? = null,
-)
+) {
+    /** Local confidence 5–99 from field completeness (plan C1); derived, not stored. */
+    val confidencePct: Int get() = voiceConfidencePct(this)
+}
 
 private val unitWords = mapOf(
     "ek" to 1.0, "one" to 1.0,

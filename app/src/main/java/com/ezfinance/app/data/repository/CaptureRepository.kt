@@ -9,6 +9,7 @@ import com.ezfinance.app.data.model.AccountRow
 import com.ezfinance.app.data.model.CaptureRuleRow
 import com.ezfinance.app.data.model.CapturedFields
 import com.ezfinance.app.data.model.CapturedItemRow
+import com.ezfinance.app.data.model.CapturedParsedUpdate
 import com.ezfinance.app.data.model.CapturedStatusUpdate
 import com.ezfinance.app.data.model.fieldsFromJson
 import com.ezfinance.app.data.model.toJson
@@ -41,6 +42,7 @@ interface CaptureDataSource {
     suspend fun listDetected(userId: String): List<CapturedItemRow>
     suspend fun insertItem(row: CapturedItemRow)
     suspend fun updateStatus(userId: String, id: String, update: CapturedStatusUpdate)
+    suspend fun updateParsed(userId: String, id: String, update: CapturedParsedUpdate)
     suspend fun listRules(userId: String): List<CaptureRuleRow>
     suspend fun upsertRule(row: CaptureRuleRow)
 }
@@ -75,6 +77,15 @@ class SupabaseCaptureDataSource : CaptureDataSource {
     }
 
     override suspend fun updateStatus(userId: String, id: String, update: CapturedStatusUpdate) {
+        postgrest["captured_items"].update(update) {
+            filter {
+                eq("user_id", userId)
+                eq("id", id)
+            }
+        }
+    }
+
+    override suspend fun updateParsed(userId: String, id: String, update: CapturedParsedUpdate) {
         postgrest["captured_items"].update(update) {
             filter {
                 eq("user_id", userId)
@@ -176,6 +187,12 @@ class CaptureRepository(
 
     suspend fun detectedCount(): Int =
         runCatching { source.listDetected(userIdProvider()).size }.getOrDefault(0)
+
+    /** Apply Munim-enhanced fields to a still-detected item (re-confirm required before adding). */
+    suspend fun updateDetectedFields(id: String, fields: CapturedFields, confidence: String): Result<Unit> = runCatching {
+        RepoCache.invalidateAll()
+        source.updateParsed(userIdProvider(), id, CapturedParsedUpdate(fields.toJson(), confidence))
+    }
 
     /** Stage one parsed capture. Duplicate hashes are ignored by the unique constraint. */
     suspend fun stage(

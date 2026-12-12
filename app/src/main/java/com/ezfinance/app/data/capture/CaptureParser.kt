@@ -23,7 +23,10 @@ data class ParsedCapture(
     val balanceAfter: Double? = null,
     val categoryHint: String? = null,
     val confidence: String = "low",
-)
+) {
+    /** Numeric percent derived from the stored tier (or a numeric string after Munim enhancement). */
+    val confidencePct: Int get() = confidencePctForTier(confidence)
+}
 
 data class CaptureRule(
     val merchantKeyword: String,

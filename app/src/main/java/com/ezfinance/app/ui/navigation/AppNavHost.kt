@@ -177,6 +177,8 @@ import com.ezfinance.app.ui.common.MicIcon
 import com.ezfinance.app.ui.common.ScanIcon
 import com.ezfinance.app.ui.common.SelectorTrack
 import com.ezfinance.app.ui.feature.groups.GroupExpenseSheet
+import com.ezfinance.app.ui.feature.capture.CaptureMode
+import com.ezfinance.app.ui.feature.capture.CaptureSheet
 import com.ezfinance.app.ui.feature.voice.VoiceMode
 import com.ezfinance.app.ui.feature.voice.VoiceSheet
 import com.ezfinance.app.ui.widget.WidgetUpdater
@@ -318,7 +320,12 @@ fun AppNavHost(
     var pendingLedgerVoice by remember { mutableStateOf<VoiceParse?>(null) }
     var pendingGroupVoice by remember { mutableStateOf<VoiceParse?>(null) }
     var pendingMunimText by remember { mutableStateOf<String?>(null) }
-    var pendingScanVersion by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var showCapture by remember { mutableStateOf(false) }
+    var captureMode by remember { mutableStateOf(CaptureMode.TYPE) }
+    fun openCapture(mode: CaptureMode) {
+        captureMode = mode
+        showCapture = true
+    }
     var pendingBill by remember { mutableStateOf<com.ezfinance.app.data.repository.CapturedItem?>(null) }
     val navScope = rememberCoroutineScope()
     fun navigateTo(target: String) {
@@ -350,14 +357,8 @@ fun AppNavHost(
                 navigateTo(Routes.TRANSACTIONS)
                 pendingTxVoice = VoiceParse(amountMissing = true)
             }
-            DeepLinkTarget.VOICE -> {
-                voiceMode = VoiceMode.LOCAL
-                showVoice = true
-            }
-            DeepLinkTarget.SCAN -> {
-                navigateTo(Routes.INBOX)
-                pendingScanVersion++
-            }
+            DeepLinkTarget.VOICE -> openCapture(CaptureMode.SPEAK)
+            DeepLinkTarget.SCAN -> openCapture(CaptureMode.SCAN)
             DeepLinkTarget.MUNIM -> showMunim = true
             DeepLinkTarget.INBOX -> navigateTo(Routes.INBOX)
             null -> Unit
@@ -507,8 +508,7 @@ fun AppNavHost(
                     composable(Routes.SPLITEE_ACTIVITY) { SpliteeActivityScreen() }
                     composable(Routes.INBOX) {
                         InboxScreen(
-                            scanRequestVersion = pendingScanVersion,
-                            onScanRequestConsumed = { pendingScanVersion = 0 },
+                            onOpenCaptureScan = { openCapture(CaptureMode.SCAN) },
                             onSaveAsBill = { item ->
                                 navigateTo(Routes.BILLS)
                                 pendingBill = item
@@ -837,10 +837,7 @@ fun AppNavHost(
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                    Pressable(onClick = {
-                        navigateTo(Routes.INBOX)
-                        pendingScanVersion++
-                    }) {
+                    Pressable(onClick = { openCapture(CaptureMode.SCAN) }) {
                         Box(
                             Modifier
                                 .size(48.dp)
@@ -857,10 +854,7 @@ fun AppNavHost(
                             )
                         }
                     }
-                    Pressable(onClick = {
-                        voiceMode = VoiceMode.LOCAL
-                        showVoice = true
-                    }) {
+                    Pressable(onClick = { openCapture(CaptureMode.SPEAK) }) {
                         Box(
                             Modifier
                                 .size(48.dp)
@@ -881,10 +875,7 @@ fun AppNavHost(
                     }
                     Pressable(
                         onClick = fabAction,
-                        onLongPress = {
-                            voiceMode = VoiceMode.LOCAL
-                            showVoice = true
-                        },
+                        onLongPress = { openCapture(CaptureMode.SPEAK) },
                         modifier = Modifier.animateContentSize(motionSpec(reduceMotion)),
                     ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -960,6 +951,7 @@ fun AppNavHost(
                     onTranscriptForMunim = { text ->
                         showVoice = false
                         pendingMunimText = text
+                        showMunim = true
                     },
                     onManualAdd = {
                         showVoice = false
@@ -967,6 +959,36 @@ fun AppNavHost(
                         pendingTxVoice = VoiceParse(amountMissing = true)
                     },
                     onDismiss = { showVoice = false },
+                )
+            }
+        }
+
+        if (showCapture) {
+            ModalBottomSheet(
+                onDismissRequest = { showCapture = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            ) {
+                CaptureSheet(
+                    initialMode = captureMode,
+                    onParsed = { parse ->
+                        showCapture = false
+                        routeVoiceParse(parse)
+                    },
+                    onSendToMunimText = { text ->
+                        showCapture = false
+                        pendingMunimText = text
+                        showMunim = true
+                    },
+                    onManual = {
+                        showCapture = false
+                        navigateTo(Routes.TRANSACTIONS)
+                        pendingTxVoice = VoiceParse(amountMissing = true)
+                    },
+                    onStagedToInbox = {
+                        showCapture = false
+                        navigateTo(Routes.INBOX)
+                    },
+                    onDismiss = { showCapture = false },
                 )
             }
         }
@@ -1008,6 +1030,10 @@ fun AppNavHost(
                     },
                     pendingText = pendingMunimText,
                     onPendingTextConsumed = { pendingMunimText = null },
+                    onOpenCapture = { mode ->
+                        showMunim = false
+                        openCapture(mode)
+                    },
                 )
             }
         }
