@@ -43,6 +43,25 @@ data class BillInsert(
 )
 
 @Serializable
+data class AttachmentRow(
+    val id: String,
+    @SerialName("user_id") val userId: String,
+    val folder: String,
+    @SerialName("public_id") val publicId: String,
+    val url: String,
+    @SerialName("resource_type") val resourceType: String = "image",
+    @SerialName("mime_type") val mimeType: String,
+    val bytes: Long,
+    @SerialName("entity_type") val entityType: String,
+    @SerialName("entity_id") val entityId: String,
+)
+
+@Serializable
+data class AttachmentEntityUpdate(
+    @SerialName("entity_id") val entityId: String,
+)
+
+@Serializable
 data class AttachmentInsert(
     @SerialName("user_id") val userId: String,
     val folder: String,

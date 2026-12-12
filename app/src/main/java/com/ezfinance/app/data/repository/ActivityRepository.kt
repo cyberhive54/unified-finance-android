@@ -54,11 +54,11 @@ class SupabaseActivityDataSource : ActivityDataSource {
     private val postgrest get() = SupabaseProvider.client.postgrest
 
     override suspend fun notifications(userId: String): List<NotificationRow> =
-        postgrest["notifications"].select {
+        fetchAllPages { from, to -> postgrest["notifications"].select {
             filter { eq("user_id", userId) }
             order("created_at", Order.DESCENDING)
-            limit(200)
-        }.decodeList()
+            range(from, to)
+        }.decodeList() }
 
     override suspend fun markNotificationRead(userId: String, id: String, readAt: String) {
         postgrest["notifications"].update(NotificationReadUpdate(readAt)) {
@@ -70,7 +70,7 @@ class SupabaseActivityDataSource : ActivityDataSource {
     }
 
     override suspend fun activity(userId: String, groupId: String?): List<ActivityRow> =
-        postgrest["activity"].select {
+        fetchAllPages { from, to -> postgrest["activity"].select {
             filter {
                 if (groupId != null) {
                     eq("group_id", groupId)
@@ -79,8 +79,8 @@ class SupabaseActivityDataSource : ActivityDataSource {
                 }
             }
             order("created_at", Order.DESCENDING)
-            limit(200)
-        }.decodeList()
+            range(from, to)
+        }.decodeList() }
 }
 
 class ActivityRepository(

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.ezfinance.app.data.capture.CapturePreferences
 import com.ezfinance.app.data.capture.CapturePrefs
 import com.ezfinance.app.ui.common.EZButton
+import com.ezfinance.app.ui.common.EZPillRow
 import com.ezfinance.app.ui.common.GlassCard
 import kotlinx.coroutines.launch
 
@@ -59,6 +60,20 @@ fun AutoCaptureSettingsScreen(modifier: Modifier = Modifier) {
                 ToggleRow("App notification detection", state.notificationListenerEnabled) {
                     scope.launch { prefs.setNotificationListenerEnabled(it) }
                 }
+                Spacer(Modifier.height(8.dp))
+                Text("SMS scan range", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Older SMS are scanned in resumable chunks — only bank/UPI/wallet senders are parsed.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
+                EZPillRow(
+                    options = listOf(90, 365, 0),
+                    selected = state.backfillRangeDays,
+                    onSelect = { days -> scope.launch { prefs.setBackfillRangeDays(days) } },
+                    label = { days -> if (days == 0) "All history" else if (days == 365) "1 year" else "90 days" },
+                )
                 Spacer(Modifier.height(4.dp))
                 EZButton(
                     "Grant SMS permission",

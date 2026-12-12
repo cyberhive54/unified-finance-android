@@ -28,13 +28,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Register Munim gesture exclusions before the first frame wherever possible:
-        // read the persisted edge settings synchronously (fast, cached DataStore read).
-        val initialPrefs = runCatching {
-            kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
-                ThemeStore(applicationContext).preferences.first()
-            }
-        }.getOrDefault(ThemePreferences())
+        // Audit M3: never block the main thread on a DataStore disk read at cold start.
+        // Seed exclusions from defaults synchronously; the collector below corrects
+        // the rects on its first emission (invisible one-frame difference).
+        val initialPrefs = ThemePreferences()
         latestMunimPrefs = initialPrefs
         updateMunimGestureExclusions(initialPrefs)
         // Munim edge strips own their corner zones: exclude exactly those rects

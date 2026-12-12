@@ -29,15 +29,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.outlined.List
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -91,9 +87,12 @@ import kotlinx.coroutines.launch
 
 private fun hubIcon(hub: String, selected: Boolean): ImageVector = when (hub) {
     Hubs.DASHBOARD -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
-    Hubs.FINANCE -> if (selected) Icons.Filled.AccountCircle else Icons.Outlined.AccountCircle
+    // Audit L7: Finance reads as a wallet (money), Splitee as people (group) —
+    // AccountCircle/Person read as profile/account instead. Custom stroke vectors
+    // (material-icons-core is a slim 50-icon set without wallet/group glyphs).
+    Hubs.FINANCE -> com.ezfinance.app.ui.common.WalletIcon
     Hubs.LEDGER -> if (selected) Icons.AutoMirrored.Filled.List else Icons.AutoMirrored.Outlined.List
-    Hubs.SPLITEE -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
+    Hubs.SPLITEE -> com.ezfinance.app.ui.common.GroupPeopleIcon
     Hubs.INBOX -> if (selected) Icons.Filled.Email else Icons.Outlined.Email
     else -> Icons.Filled.Home
 }

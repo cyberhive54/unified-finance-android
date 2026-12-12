@@ -24,6 +24,32 @@ data class ScanResult(
         )
 }
 
+/** One receipt line item extracted from OCR text (Quick Add scan cards). */
+data class ScanLineItem(val title: String, val amount: Double)
+
+/**
+ * Splits OCR lines into per-item cards: lines ending in an amount become
+ * items; total/balance/tax lines are excluded (callers fall back to the
+ * parsed total when fewer than two items survive).
+ */
+fun parseScanLineItems(lines: List<String>): List<ScanLineItem> {
+    val excluded = listOf("total", "balance", "subtotal", "tax", "change", "amount due", "bill amount", "cash", "card")
+    val out = mutableListOf<ScanLineItem>()
+    for (raw in lines) {
+        val line = raw.trim()
+        if (line.isBlank()) continue
+        val lower = line.lowercase(Locale.US)
+        if (excluded.any { it in lower }) continue
+        val match = Regex("""^(.*?)[\s:\-]*₹?\s*([\d][\d,]*(?:\.\d{1,2})?)\s*$""").find(line) ?: continue
+        val title = match.groupValues[1].trim().trimEnd('-', ':', '.').trim()
+        val amount = match.groupValues[2].replace(",", "").toDoubleOrNull() ?: continue
+        if (title.length < 3 || amount <= 0) continue
+        out += ScanLineItem(title = title.take(40), amount = amount)
+        if (out.size >= 10) break
+    }
+    return out
+}
+
 private val upiMarkers = listOf("upi", "gpay", "google pay", "phonepe", "phone pe", "paytm", "bhim", "paid to", "payment successful", "txn id", "utr")
 
 private val datePatterns = listOf(
@@ -32,7 +58,7 @@ private val datePatterns = listOf(
     "yyyy-MM-dd", "MM/dd/yyyy",
 )
 
-internal fun findScanDate(lines: List<String>): String? {
+internal fun findScanDate(lines: List<String>, referenceDate: LocalDate? = null): String? {
     val joined = lines.joinToString("\n")
     val candidates = listOf(
         Regex("""\d{1,2}[/-]\d{1,2}[/-]\d{2,4}"""),
@@ -42,12 +68,20 @@ internal fun findScanDate(lines: List<String>): String? {
     for (pattern in candidates) {
         for (match in pattern.findAll(joined)) {
             val raw = match.value
-            for (formatterPattern in datePatterns) {
-                val parsed = runCatching {
+            // Audit M4: ambiguous numerics (04/05/2026) may parse both ways — when
+            // a capture reference date exists, keep the parse nearest to it.
+            val parses = datePatterns.mapNotNull { formatterPattern ->
+                runCatching {
                     LocalDate.parse(raw, DateTimeFormatter.ofPattern(formatterPattern, Locale.ENGLISH))
                 }.getOrNull()
-                if (parsed != null) return parsed.toString()
+            }.distinct()
+            if (parses.isEmpty()) continue
+            val chosen = if (referenceDate != null && parses.size > 1) {
+                parses.minByOrNull { kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(referenceDate, it)) }!!
+            } else {
+                parses.first()
             }
+            return chosen.toString()
         }
     }
     return null
@@ -69,6 +103,27 @@ private fun confidenceForFields(
 )
 
 private fun largestAmount(fullText: String): Double? = amountMatches(fullText).maxOrNull()
+
+/**
+ * Audit M5: UPI success screens also show the remaining balance, often larger
+ * than the payment. Prefer amounts on/near payment lines and exclude
+ * balance-context amounts before falling back to the largest number.
+ */
+private fun upiAmount(lines: List<String>, fullText: String): Double? {
+    fun isBalanceLine(line: String): Boolean {
+        val lower = line.lowercase(Locale.US)
+        return "balance" in lower || "avl bal" in lower || "available bal" in lower
+    }
+    val nonBalance = lines.filterNot { isBalanceLine(it) }
+    for (line in nonBalance) {
+        val lower = line.lowercase(Locale.US)
+        if ("paid" in lower || lower.startsWith("amount") || "amount paid" in lower) {
+            amountMatches(line).firstOrNull()?.let { return it }
+        }
+    }
+    val nonBalanceText = nonBalance.joinToString("\n")
+    return amountMatches(nonBalanceText).maxOrNull() ?: largestAmount(fullText)
+}
 
 private fun totalLineAmount(lines: List<String>): Double? {
     val totalLines = lines.filter { line ->
@@ -96,14 +151,17 @@ private fun upiMerchant(lines: List<String>, spaced: String): String? {
  * Amount hunt: receipts prefer the Total line (grand total); UPI screens take
  * the hero (largest) amount. Returns null for spam/OTP or no-amount images.
  */
-fun parseScan(lines: List<String>): ScanResult? {
+fun parseScan(lines: List<String>, capturedAtMs: Long? = null): ScanResult? {
     val cleanLines = lines.map { it.trim() }.filter { it.isNotEmpty() }
     if (cleanLines.isEmpty()) return null
     val fullText = cleanLines.joinToString("\n")
     if (isSpamOrStatement(fullText)) return null
     val lower = fullText.lowercase(Locale.US)
     val spaced = cleanLines.joinToString(" ")
-    val dateIso = findScanDate(cleanLines)
+    val dateIso = findScanDate(
+        cleanLines,
+        capturedAtMs?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() },
+    )
 
     val isUpi = upiMarkers.any { it in lower }
     val isReceipt = !isUpi && ("receipt" in lower || "invoice" in lower || "bill no" in lower || "total" in lower)
@@ -115,7 +173,7 @@ fun parseScan(lines: List<String>): ScanResult? {
     when {
         isUpi -> {
             kind = ScanKind.UPI
-            amount = largestAmount(fullText)
+            amount = upiAmount(cleanLines, fullText)
             merchant = upiMerchant(cleanLines, spaced.trim())
             direction = directionOf(fullText) ?: "debit"
         }

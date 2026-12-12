@@ -36,9 +36,26 @@ private class FakeBillsSource(
         bills.add(created)
         return created
     }
-    override suspend fun insertAttachment(row: AttachmentInsert): AttachmentInsert {
+    override suspend fun insertAttachment(row: AttachmentInsert): com.ezfinance.app.data.model.AttachmentRow {
         attachments.add(row)
-        return row
+        return com.ezfinance.app.data.model.AttachmentRow(
+            id = "att-${attachments.size}",
+            userId = row.userId,
+            folder = row.folder,
+            publicId = row.publicId,
+            url = row.url,
+            resourceType = row.resourceType,
+            mimeType = row.mimeType,
+            bytes = row.bytes,
+            entityType = row.entityType,
+            entityId = row.entityId,
+        )
+    }
+
+    val entityUpdates = mutableListOf<Pair<String, String>>()
+
+    override suspend fun updateAttachmentEntity(userId: String, attachmentId: String, row: com.ezfinance.app.data.model.AttachmentEntityUpdate) {
+        entityUpdates.add(attachmentId to row.entityId)
     }
     suspend fun hardDelete(userId: String, id: String) {
         hardDeletes.add(id)

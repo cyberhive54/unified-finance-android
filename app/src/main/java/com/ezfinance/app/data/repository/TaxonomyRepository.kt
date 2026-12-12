@@ -64,9 +64,12 @@ class SupabaseTaxonomyDataSource : TaxonomyDataSource {
     private val postgrest get() = SupabaseProvider.client.postgrest
 
     override suspend fun listCategories(userId: String): List<CategoryRow> =
-        postgrest["categories"].select {
+        fetchAllPages { from, to -> postgrest["categories"].select {
+
             filter { eq("user_id", userId) }
-        }.decodeList<CategoryRow>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<CategoryRow>() }
 
     override suspend fun insertCategory(row: CategoryInsert): CategoryRow =
         postgrest["categories"].insert(row) { select() }.decodeSingle<CategoryRow>()
@@ -84,10 +87,12 @@ class SupabaseTaxonomyDataSource : TaxonomyDataSource {
     }
 
     override suspend fun listPriorities(userId: String): List<PriorityRow> =
-        postgrest["priorities"].select {
+        fetchAllPages { from, to -> postgrest["priorities"].select {
+
             filter { eq("user_id", userId) }
             order("rank", Order.ASCENDING)
-        }.decodeList<PriorityRow>()
+            range(from, to)
+        }.decodeList<PriorityRow>() }
 
     override suspend fun insertPriority(row: PriorityInsert): PriorityRow =
         postgrest["priorities"].insert(row) { select() }.decodeSingle<PriorityRow>()

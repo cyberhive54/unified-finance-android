@@ -58,6 +58,11 @@ data class LedgerInput(
     val date: String,
     val description: String,
     val notes: String? = null,
+    /** Null = user's default currency (audit M1: ledger is no longer USD-hardcoded). */
+    val currency: String? = null,
+    /** Quick Add dependency (DB column existed; app never wrote it before). Null = unset. */
+    val accountId: String? = null,
+    val categoryId: String? = null,
 )
 
 data class AuditPayload(
@@ -80,8 +85,9 @@ fun runningBalances(rows: List<TransactionRow>): Map<String, Double> {
     val result = LinkedHashMap<String, Double>()
     for (row in ordered) {
         val rate = if (row.fxRateToUsd > 0) row.fxRateToUsd else 1.0
-        balance += BalanceEngine.signedAmount(row.amount * rate, row.direction)
-        result[row.id] = roundMoney(balance)
+        // Audit M8: round at every fold step so running totals match KPI sums exactly.
+        balance = roundMoney(balance + BalanceEngine.signedAmount(row.amount * rate, row.direction))
+        result[row.id] = balance
     }
     return result
 }
@@ -92,13 +98,13 @@ fun ledgerKpis(rows: List<TransactionRow>): LedgerKpis {
     val owed = LinkedHashMap<String, Double>()
     val owe = LinkedHashMap<String, Double>()
     for (contactId in live.mapNotNull { it.contactId }.distinct()) {
-        val contactRows = live.filter { it.contactId == contactId }
-        val entry = contactRows.first().toLedgerEntry()
-        val balance = BalanceEngine.computeContactBalance(contactRows.map { it.toLedgerEntry() }, contactId)
-        if (balance == 0.0) continue
-        val currency = entry.currency
-        if (balance > 0) owed[currency] = (owed[currency] ?: 0.0) + balance
-        else owe[currency] = (owe[currency] ?: 0.0) + -balance
+        // Audit H4: net per currency, never blended under the first row's currency.
+        for ((currency, contactRows) in live.filter { it.contactId == contactId }.groupBy { it.currency }) {
+            val balance = BalanceEngine.computeContactBalance(contactRows.map { it.toLedgerEntry() }, contactId)
+            if (balance == 0.0) continue
+            if (balance > 0) owed[currency] = (owed[currency] ?: 0.0) + balance
+            else owe[currency] = (owe[currency] ?: 0.0) + -balance
+        }
     }
     val net = LinkedHashMap<String, Double>()
     (owed.keys + owe.keys).distinct().forEach { currency ->
@@ -179,34 +185,32 @@ interface LedgerDataSource {
 class SupabaseLedgerDataSource : LedgerDataSource {
     private val postgrest get() = SupabaseProvider.client.postgrest
 
-    override suspend fun listEntries(userId: String) = postgrest["ledger_entries"].select {
+    override suspend fun listEntries(userId: String) = fetchAllPages { from, to -> postgrest["ledger_entries"].select {
+
         filter {
             eq("user_id", userId)
             eq("source", "ledger")
         }
         order("date", Order.DESCENDING)
-    }.decodeList<TransactionRow>()
+            range(from, to)
+        }.decodeList<TransactionRow>() }
 
-    override suspend fun listContacts(userId: String) = postgrest["contacts"].select {
+    override suspend fun listContacts(userId: String) = fetchAllPages { from, to -> postgrest["contacts"].select {
+
         filter { eq("user_id", userId) }
         order("name", Order.ASCENDING)
-    }.decodeList<LedgerContactRow>()
+            range(from, to)
+        }.decodeList<LedgerContactRow>() }
 
-    override suspend fun listBillRefs(userId: String) = postgrest["ledger_bills"].select {
+    override suspend fun listBillRefs(userId: String) = fetchAllPages { from, to -> postgrest["ledger_bills"].select {
+
         filter { eq("user_id", userId) }
-    }.decodeList<LedgerBillRefRow>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<LedgerBillRefRow>() }
 
     override suspend fun listRates(userId: String, currency: String, date: String) =
-        postgrest["exchange_rates"].select {
-            filter {
-                eq("user_id", userId)
-                eq("from_currency", currency)
-                eq("to_currency", "USD")
-                lte("as_of", date)
-            }
-            order("as_of", Order.DESCENDING)
-            limit(1)
-        }.decodeList<ExchangeRateRow>()
+        fetchRateRows(postgrest, userId, currency, date)
 
     override suspend fun insertEntry(row: LedgerEntryInsert) = postgrest["ledger_entries"]
         .insert(row) { select() }
@@ -235,6 +239,7 @@ class LedgerRepository(
         SupabaseProvider.client.auth.currentUserOrNull()?.id ?: error("Sign in to manage the ledger")
     },
     private val nowProvider: () -> String = { Instant.now().toString() },
+    private val defaultCurrencyProvider: () -> String = { "USD" },
 ) {
     suspend fun load(): Result<LedgerSnapshot> {
         val cacheable = source::class.java.name.contains("Supabase")
@@ -262,19 +267,22 @@ class LedgerRepository(
         RepoCache.invalidateAll()
         validateLedgerInput(input)?.let { error(it) }
         val userId = userIdProvider()
-        val rate = pickRate(source.listRates(userId, "USD", input.date), "USD")
-            ?: error("No exchange rate is available for USD on ${input.date}")
+        val currency = (input.currency?.takeIf { it.isNotBlank() } ?: defaultCurrencyProvider()).uppercase()
+        val rate = pickRate(source.listRates(userId, currency, input.date), currency)
+            ?: error("No exchange rate is available for $currency on ${input.date}")
         val created = source.insertEntry(
             LedgerEntryInsert(
                 userId = userId,
                 contactId = input.contactId?.takeIf { it.isNotBlank() },
                 direction = input.direction,
                 amount = input.amount,
-                currency = "USD",
+                currency = currency,
                 fxRateToUsd = rate,
                 date = input.date,
                 description = input.description.trim(),
                 notes = input.notes?.takeIf { it.isNotBlank() },
+                accountId = input.accountId?.takeIf { it.isNotBlank() },
+                categoryId = input.categoryId?.takeIf { it.isNotBlank() },
             ),
         )
         source.insertActivity(
@@ -308,6 +316,8 @@ class LedgerRepository(
                 date = input.date,
                 description = input.description.trim(),
                 notes = input.notes?.takeIf { it.isNotBlank() },
+                accountId = input.accountId?.takeIf { it.isNotBlank() },
+                categoryId = input.categoryId?.takeIf { it.isNotBlank() },
                 updatedAt = nowProvider(),
             ),
         )
@@ -325,6 +335,7 @@ class LedgerRepository(
     /** No native confirmation: the caller passes an explicit reason; one audit row is written. */
     /** Undo counterpart of [softDelete] (Munim): clears deleted_at for the given entries. */
     suspend fun restore(ids: List<String>): Result<Unit> = runCatching {
+        RepoCache.invalidateAll()
         if (ids.isEmpty()) return@runCatching
         val userId = userIdProvider()
         SupabaseProvider.client.postgrest["ledger_entries"].update(

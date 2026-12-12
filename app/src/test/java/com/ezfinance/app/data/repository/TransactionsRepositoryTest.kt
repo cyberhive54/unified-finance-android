@@ -129,6 +129,19 @@ class TransactionsRepositoryTest {
     }
 
     @Test
+    fun `rate picker inverts USD-base Frankfurter rows and prefers manual (audit C1)`() {
+        val frankfurter = listOf(
+            ExchangeRateRow("USD", "INR", 83.2, "2026-01-10", source = "frankfurter"),
+        )
+        assertEquals(1.0 / 83.2, pickRate(frankfurter, "INR")!!, 1e-12)
+        // Manual CUR->USD row wins over a NEWER Frankfurter USD->CUR row.
+        val mixed = frankfurter + ExchangeRateRow("INR", "USD", 0.0125, "2026-01-01", source = "manual")
+        assertEquals(0.0125, pickRate(mixed, "INR")!!, 1e-12)
+        // Zero/negative provider rates never invert.
+        assertNull(pickRate(listOf(ExchangeRateRow("USD", "INR", 0.0, "2026-01-10")), "INR"))
+    }
+
+    @Test
     fun `load combines entries accounts and categories`() = runBlocking {
         val snapshot = TransactionsRepository(
             FakeTransactionsSource(

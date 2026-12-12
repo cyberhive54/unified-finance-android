@@ -2,6 +2,7 @@ package com.ezfinance.app.ui.common
 
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -50,7 +51,11 @@ fun Pressable(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var longJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var longFiredState by remember { mutableStateOf(false) }
-    val vibrator = remember { context.getSystemService(Vibrator::class.java) }
+    // minSdk is 31, so VibratorManager (API 31+) is always available.
+    val vibrator = remember {
+        context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+            ?: context.getSystemService(Vibrator::class.java)
+    }
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.97f else 1f,

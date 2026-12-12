@@ -163,7 +163,7 @@ class TransactionsViewModel(private val repository: TransactionsRepository) : Vi
     fun create() {
         val state = _uiState.value
         val amount = state.amount.toDoubleOrNull()
-        val message = validateTransactionInput(state.description, amount ?: 0.0, state.accountId, state.date)
+        val message = validateTransactionInput(state.description, amount ?: 0.0, state.accountId, state.date, state.newDirection)
             ?: if (amount == null) "Amount must be a number" else null
         if (message != null) {
             _uiState.update { it.copy(formError = message) }

@@ -10,33 +10,52 @@ package com.ezfinance.app.domain
  */
 object BalanceEngine {
 
-    private const val SETTLEMENT_THRESHOLD = 0.01
+    /**
+     * Audit M8: settlement dust threshold follows the currency's minor unit —
+     * zero-decimal currencies (JPY, KRW, VND, CLP) have no cents, so 0.01 is
+     * meaningless there; half a minor unit is the smallest settleable grain.
+     */
+    fun settlementThreshold(currency: String): Double =
+        if (currency.uppercase() in ZERO_DECIMAL_CURRENCIES) 0.5 else 0.01
+
+    private val ZERO_DECIMAL_CURRENCIES = setOf("JPY", "KRW", "VND", "CLP")
 
     fun signedAmount(amount: Double, direction: String): Double =
         if (direction == "in") amount else -amount
 
     private fun isLive(deletedAt: String?): Boolean = deletedAt == null
 
+    /**
+     * Audit H4: currencies are never netted silently (module invariant above).
+     * Callers must group by currency first; a mixed-currency input is a bug, not data.
+     */
+    private fun requireSingleCurrency(entries: List<LedgerEntry>, owner: String) {
+        val currencies = entries.map { it.currency }.distinct()
+        require(currencies.size <= 1) {
+            "$owner cannot net multiple currencies (${currencies.sorted().joinToString(", ")}); group by currency first"
+        }
+    }
+
     fun computeAccountBalance(
         entries: List<LedgerEntry>,
         accountId: String,
         openingBalance: Double = 0.0,
     ): Double {
+        val matching = entries.filter { it.accountId == accountId && isLive(it.deletedAt) }
+        requireSingleCurrency(matching, "computeAccountBalance")
         var balance = openingBalance
-        for (entry in entries) {
-            if (entry.accountId == accountId && isLive(entry.deletedAt)) {
-                balance += signedAmount(entry.amount, entry.direction)
-            }
+        for (entry in matching) {
+            balance += signedAmount(entry.amount, entry.direction)
         }
         return balance
     }
 
     fun computeContactBalance(entries: List<LedgerEntry>, contactId: String): Double {
+        val matching = entries.filter { it.contactId == contactId && isLive(it.deletedAt) }
+        requireSingleCurrency(matching, "computeContactBalance")
         var balance = 0.0
-        for (entry in entries) {
-            if (entry.contactId == contactId && isLive(entry.deletedAt)) {
-                balance += signedAmount(entry.amount, entry.direction)
-            }
+        for (entry in matching) {
+            balance += signedAmount(entry.amount, entry.direction)
         }
         return balance
     }
@@ -103,15 +122,16 @@ object BalanceEngine {
 
         val suggestions = mutableListOf<SimplifiedDebt>()
         for (currency in netsByCurrency.keys.sorted()) {
+            val threshold = settlementThreshold(currency)
             val nets = netsByCurrency[currency] ?: continue
-            val debtors = nets.filter { it.value < -SETTLEMENT_THRESHOLD }
+            val debtors = nets.filter { it.value < -threshold }
                 .map { it.key to roundMoney(-it.value) }
-                .filter { it.second > SETTLEMENT_THRESHOLD }
+                .filter { it.second > threshold }
                 .sortedWith(compareByDescending<Pair<String, Double>> { it.second }.thenBy { it.first })
                 .toMutableList()
-            val creditors = nets.filter { it.value > SETTLEMENT_THRESHOLD }
+            val creditors = nets.filter { it.value > threshold }
                 .map { it.key to roundMoney(it.value) }
-                .filter { it.second > SETTLEMENT_THRESHOLD }
+                .filter { it.second > threshold }
                 .sortedWith(compareByDescending<Pair<String, Double>> { it.second }.thenBy { it.first })
                 .toMutableList()
 
@@ -121,13 +141,13 @@ object BalanceEngine {
                 val debtor = debtors[d]
                 val creditor = creditors[c]
                 val payment = roundMoney(minOf(debtor.second, creditor.second))
-                if (payment > SETTLEMENT_THRESHOLD) {
+                if (payment > threshold) {
                     suggestions += SimplifiedDebt(debtor.first, creditor.first, payment, currency)
                 }
                 debtors[d] = debtor.first to roundMoney(debtor.second - payment)
                 creditors[c] = creditor.first to roundMoney(creditor.second - payment)
-                if (debtors[d].second <= SETTLEMENT_THRESHOLD) d++
-                if (creditors[c].second <= SETTLEMENT_THRESHOLD) c++
+                if (debtors[d].second <= threshold) d++
+                if (creditors[c].second <= threshold) c++
             }
         }
         return suggestions

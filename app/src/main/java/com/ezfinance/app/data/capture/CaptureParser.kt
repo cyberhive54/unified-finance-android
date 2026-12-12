@@ -42,18 +42,44 @@ interface CaptureParser {
 private fun parseAmount(raw: String): Double? =
     raw.replace(",", "").toDoubleOrNull()
 
+/**
+ * Audit L6: amount symbols beyond INR. Order matters — explicit codes and ₹
+ * win before bare symbols; ¥ maps to JPY (CNY shares the glyph, SMS context
+ * decides the rest downstream via account currency at confirm time).
+ */
+private val AMOUNT_SYMBOLS: List<Pair<Regex, String>> = listOf(
+    Regex("""(?:Rs\.?|INR|₹)""", RegexOption.IGNORE_CASE) to "INR",
+    Regex("""USD|\$""", RegexOption.IGNORE_CASE) to "USD",
+    Regex("""EUR|€""") to "EUR",
+    Regex("""GBP|£""") to "GBP",
+    Regex("""JPY|¥""") to "JPY",
+)
+
+private fun amountRegexFor(symbol: Regex): Regex =
+    Regex("""(?:${symbol.pattern})\s*([\d][\d,]*(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
+
 internal fun amountMatch(body: String): Double? {
-    val match = Regex(
-        """(?:Rs\.?|INR|₹)\s*([\d][\d,]*(?:\.\d{1,2})?)""",
-        RegexOption.IGNORE_CASE,
-    ).find(body) ?: return null
-    return parseAmount(match.groupValues[1])
+    for ((symbol, _) in AMOUNT_SYMBOLS) {
+        amountRegexFor(symbol).find(body)?.let { return parseAmount(it.groupValues[1]) }
+    }
+    return null
+}
+
+internal fun currencyOfAmount(body: String): String {
+    for ((symbol, currency) in AMOUNT_SYMBOLS) {
+        val match = amountRegexFor(symbol).find(body) ?: continue
+        // An INR/Rs mention anywhere wins over a stray $ in the same message.
+        if (currency != "INR" && Regex("""(?:Rs\.?|INR|₹)""", RegexOption.IGNORE_CASE).containsMatchIn(body)) {
+            return "INR"
+        }
+        return currency
+    }
+    return "INR"
 }
 
 internal fun amountMatches(body: String): List<Double> =
-    Regex("""(?:Rs\.?|INR|₹)\s*([\d][\d,]*(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
-        .findAll(body)
-        .mapNotNull { parseAmount(it.groupValues[1]) }.toList()
+    AMOUNT_SYMBOLS.flatMap { (symbol, _) -> amountRegexFor(symbol).findAll(body).map { parseAmount(it.groupValues[1]) } }
+        .filterNotNull()
 
 internal fun directionOf(body: String): String? {
     val lower = body.lowercase()
@@ -82,7 +108,7 @@ internal fun upiRef(body: String): String? =
 
 internal fun balanceAfter(body: String): Double? {
     val match = Regex(
-        """(?:Avl\s*(?:Bal|Balance)|Balance)[:\s]*(?:Rs\.?|INR|₹)?\s*([\d][\d,]*(?:\.\d{1,2})?)""",
+        """(?:Avl\s*(?:Bal|Balance)|Balance)[:\s]*(?:Rs\.?|INR|₹|\$|€|£|¥)?\s*([\d][\d,]*(?:\.\d{1,2})?)""",
         RegexOption.IGNORE_CASE,
     ).find(body) ?: return null
     return parseAmount(match.groupValues[1])
@@ -144,6 +170,7 @@ class IndiaParser : CaptureParser {
         val parsed = ParsedCapture(
             amount = amount,
             direction = direction,
+            currency = currencyOfAmount(body),
             merchant = merchant,
             accountLast4 = accountLast4(body),
             ref = upiRef(body),
@@ -163,6 +190,7 @@ class GenericParser : CaptureParser {
         val parsed = ParsedCapture(
             amount = amount,
             direction = direction,
+            currency = currencyOfAmount(body),
             merchant = merchantFrom(body),
             accountLast4 = accountLast4(body),
             categoryHint = categoryHintFor(body),
@@ -179,6 +207,7 @@ fun parseAnyAmount(sender: String, body: String): ParsedCapture? {
     return ParsedCapture(
         amount = amount,
         direction = "",
+        currency = currencyOfAmount(body),
         merchant = merchantFrom(body),
         accountLast4 = accountLast4(body),
         confidence = "low",

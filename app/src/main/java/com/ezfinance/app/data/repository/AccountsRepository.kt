@@ -18,6 +18,8 @@ data class Account(
     val balance: Double,
     val institution: String?,
     val isActive: Boolean,
+    /** Last-4 digits saved in notes ("Card ··4821" convention) for capture matching. */
+    val last4: String? = null,
 )
 
 data class AccountsSnapshot(
@@ -35,20 +37,24 @@ interface AccountsDataSource {
 class SupabaseAccountsDataSource : AccountsDataSource {
     private val postgrest get() = SupabaseProvider.client.postgrest
 
-    override suspend fun listAccounts(userId: String): List<AccountRow> = postgrest["money_accounts"]
+    override suspend fun listAccounts(userId: String): List<AccountRow> = fetchAllPages { from, to -> postgrest["money_accounts"]
         .select {
+
             filter { eq("user_id", userId) }
             order("created_at", Order.ASCENDING)
-        }.decodeList<AccountRow>()
+            range(from, to)
+        }.decodeList<AccountRow>() }
 
-    override suspend fun listPersonalEntries(userId: String): List<LedgerEntryRow> = postgrest["ledger_entries"]
+    override suspend fun listPersonalEntries(userId: String): List<LedgerEntryRow> = fetchAllPages { from, to -> postgrest["ledger_entries"]
         .select {
+
             filter {
                 eq("user_id", userId)
                 eq("source", "personal")
             }
             order("date", Order.DESCENDING)
-        }.decodeList<LedgerEntryRow>()
+            range(from, to)
+        }.decodeList<LedgerEntryRow>() }
 
     override suspend fun createAccount(row: AccountInsert): AccountRow = postgrest["money_accounts"]
         .insert(row) { select() }
@@ -61,6 +67,7 @@ data class AccountInput(
     val currency: String,
     val openingBalance: Double,
     val institution: String? = null,
+    val notes: String? = null,
 )
 
 private val ACCOUNT_TYPES = setOf("checking", "savings", "cash", "credit", "investment", "other")
@@ -83,9 +90,14 @@ fun buildAccountsSnapshot(rows: List<AccountRow>, entries: List<LedgerEntryRow>)
             type = row.type,
             currency = row.currency,
             openingBalance = row.openingBalance,
-            balance = BalanceEngine.computeAccountBalance(domainEntries, row.id, row.openingBalance),
+            balance = BalanceEngine.computeAccountBalance(
+                domainEntries.filter { it.currency == row.currency },
+                row.id,
+                row.openingBalance,
+            ),
             institution = row.institution,
             isActive = row.isActive,
+            last4 = Regex("\\d{4,}").find(row.notes.orEmpty())?.value?.takeLast(4),
         )
     }
     return AccountsSnapshot(
@@ -126,6 +138,7 @@ class AccountsRepository(
                 currency = input.currency.trim().uppercase(),
                 openingBalance = input.openingBalance,
                 institution = input.institution?.takeIf { it.isNotBlank() },
+                notes = input.notes?.takeIf { it.isNotBlank() },
             ),
         )
         buildAccountsSnapshot(listOf(row), emptyList()).accounts.first()

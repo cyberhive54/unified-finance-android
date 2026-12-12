@@ -66,10 +66,21 @@ fun smartSearchContacts(contacts: List<ContactRow>, query: String): List<ScoredC
         .map { (score, contact) -> ScoredContact(contact, score) }
 }
 
-/** Canonical engine only; zero balances are kept so "settled up" can be derived. */
+/**
+ * Canonical engine only; zero balances are kept so "settled up" can be derived.
+ * Audit H4: a contact's entries are grouped by currency first; when a contact
+ * spans currencies the summary balance uses the latest entry's currency subset
+ * (the summary model holds one currency) — other currencies remain visible in
+ * the Ledger per-currency KPIs, never blended into this number.
+ */
 fun contactBalances(contacts: List<ContactRow>, entries: List<TransactionRow>): Map<String, Double> {
     val domain = entries.filter { it.deletedAt == null }.map { it.toLedgerEntry() }
-    return contacts.associate { contact -> contact.id to roundMoney(BalanceEngine.computeContactBalance(domain, contact.id)) }
+    return contacts.associate { contact ->
+        val rows = domain.filter { it.contactId == contact.id }
+        val latestCurrency = rows.maxByOrNull { it.date }?.currency ?: "USD"
+        val subset = rows.filter { it.currency == latestCurrency }
+        contact.id to roundMoney(BalanceEngine.computeContactBalance(subset, contact.id))
+    }
 }
 
 fun activityFor(entries: List<TransactionRow>): ContactActivity {
@@ -181,24 +192,33 @@ class HttpSignerBridge(
     private val baseUrl: String,
     private val allowedHosts: List<String> = emptyList(),
 ) : SignerBridge {
-    override suspend fun sign(request: SignerRequest): Result<SignerResponse> = runCatching {
-        require(validSignerUrl(baseUrl)) { "Attachments signer must use HTTPS" }
-        val host = URL(baseUrl).host.lowercase()
-        require(host in allowedHosts.map { it.lowercase() }) { "Signer host is not allowlisted" }
-        val endpoint = baseUrl.trimEnd('/') + "/api/attachments/sign"
-        val connection = URL(endpoint).openConnection() as HttpURLConnection
-        connection.requestMethod = "POST"
-        connection.doOutput = true
-        connection.setRequestProperty("Content-Type", "application/json")
-        SupabaseProvider.client.auth.currentSessionOrNull()?.accessToken?.let { token ->
-            connection.setRequestProperty("Authorization", "Bearer $token")
+    override suspend fun sign(request: SignerRequest): Result<SignerResponse> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                require(validSignerUrl(baseUrl)) { "Attachments signer must use HTTPS" }
+                val host = URL(baseUrl).host.lowercase()
+                require(host in allowedHosts.map { it.lowercase() }) { "Signer host is not allowlisted" }
+                val endpoint = baseUrl.trimEnd('/') + "/api/attachments/sign"
+                val connection = URL(endpoint).openConnection() as HttpURLConnection
+                try {
+                    connection.requestMethod = "POST"
+                    connection.doOutput = true
+                    connection.connectTimeout = 15_000
+                    connection.readTimeout = 60_000
+                    connection.setRequestProperty("Content-Type", "application/json")
+                    SupabaseProvider.client.auth.currentSessionOrNull()?.accessToken?.let { token ->
+                        connection.setRequestProperty("Authorization", "Bearer $token")
+                    }
+                    connection.outputStream.use { it.write(signerJson.encodeToString(request).toByteArray(Charsets.UTF_8)) }
+                    val code = connection.responseCode
+                    val body = readBounded(if (code in 200..299) connection.inputStream else connection.errorStream)
+                    check(code in 200..299) { "Signer returned HTTP $code" }
+                    signerJson.decodeFromString<SignerResponse>(body)
+                } finally {
+                    connection.disconnect()
+                }
+            }
         }
-        connection.outputStream.use { it.write(signerJson.encodeToString(request).toByteArray(Charsets.UTF_8)) }
-        val code = connection.responseCode
-        val body = readBounded(if (code in 200..299) connection.inputStream else connection.errorStream)
-        check(code in 200..299) { "Signer returned HTTP $code" }
-        signerJson.decodeFromString<SignerResponse>(body)
-    }
 }
 
 /** Seam for JVM tests; the real source runs entirely under the signed-in RLS session. */
@@ -214,21 +234,29 @@ interface ContactsDataSource {
 class SupabaseContactsDataSource : ContactsDataSource {
     private val postgrest get() = SupabaseProvider.client.postgrest
 
-    override suspend fun listContacts(userId: String) = postgrest["contacts"].select {
+    override suspend fun listContacts(userId: String) = fetchAllPages { from, to -> postgrest["contacts"].select {
+
         filter { eq("user_id", userId) }
         order("name", Order.ASCENDING)
-    }.decodeList<ContactRow>()
+            range(from, to)
+        }.decodeList<ContactRow>() }
 
-    override suspend fun listEntries(userId: String) = postgrest["ledger_entries"].select {
+    override suspend fun listEntries(userId: String) = fetchAllPages { from, to -> postgrest["ledger_entries"].select {
+
         filter {
             eq("user_id", userId)
             eq("source", "ledger")
         }
-    }.decodeList<TransactionRow>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<TransactionRow>() }
 
-    override suspend fun listActivities(userId: String) = postgrest["activity"].select {
+    override suspend fun listActivities(userId: String) = fetchAllPages { from, to -> postgrest["activity"].select {
+
         filter { eq("user_id", userId) }
-    }.decodeList<ActivityInsert>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<ActivityInsert>() }
 
     override suspend fun insertContact(row: ContactInsert) = postgrest["contacts"]
         .insert(row) { select() }
@@ -279,7 +307,7 @@ class ContactsRepository(
                     contact = contact,
                     balance = balances[contact.id] ?: 0.0,
                     activity = activityFor(rows),
-                    currency = rows.firstOrNull()?.currency ?: "USD",
+                    currency = rows.maxByOrNull { it.date }?.currency ?: "USD",
                 )
             },
         )
@@ -361,17 +389,25 @@ class ContactsRepository(
         val signature = signUpload(mime, bytes.size, module).getOrThrow()
         require(signature.cloudName.matches(Regex("[A-Za-z0-9_-]+"))) { "Invalid Cloudinary cloud name" }
         val boundary = "----EZfinanceUploadBoundary"
-        val connection = URL("https://api.cloudinary.com/v1_1/${signature.cloudName}/image/upload")
-            .openConnection() as HttpURLConnection
-        connection.requestMethod = "POST"
-        connection.doOutput = true
-        connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-        val body = buildMultipart(boundary, signature, bytes, mime)
-        connection.outputStream.use { it.write(body) }
-        val response = readBounded(connection.inputStream)
-        val secureUrl = signerJson.parseToJsonElement(response).jsonObject["secure_url"]?.jsonPrimitive?.content.orEmpty()
-        require(validCloudinaryUrl(secureUrl)) { "Cloudinary did not return a secure URL" }
-        secureUrl
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val connection = URL("https://api.cloudinary.com/v1_1/${signature.cloudName}/image/upload")
+                .openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                connection.doOutput = true
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 120_000
+                connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                val body = buildMultipart(boundary, signature, bytes, mime)
+                connection.outputStream.use { it.write(body) }
+                val response = readBounded(connection.inputStream)
+                val secureUrl = signerJson.parseToJsonElement(response).jsonObject["secure_url"]?.jsonPrimitive?.content.orEmpty()
+                require(validCloudinaryUrl(secureUrl)) { "Cloudinary did not return a secure URL" }
+                secureUrl
+            } finally {
+                connection.disconnect()
+            }
+        }
     }
 
     private fun buildMultipart(

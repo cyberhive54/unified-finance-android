@@ -52,21 +52,27 @@ interface BillsDataSource {
     suspend fun listBills(userId: String): List<BillRow>
     suspend fun listActivity(userId: String): List<ActivityInsert>
     suspend fun insertBill(row: BillInsert): BillRow
-    suspend fun insertAttachment(row: AttachmentInsert): AttachmentInsert
+    suspend fun insertAttachment(row: AttachmentInsert): com.ezfinance.app.data.model.AttachmentRow
+    suspend fun updateAttachmentEntity(userId: String, attachmentId: String, row: com.ezfinance.app.data.model.AttachmentEntityUpdate)
     suspend fun insertActivity(row: ActivityInsert): ActivityInsert
 }
 
 class SupabaseBillsDataSource : BillsDataSource {
     private val postgrest get() = SupabaseProvider.client.postgrest
 
-    override suspend fun listBills(userId: String) = postgrest["ledger_bills"].select {
+    override suspend fun listBills(userId: String) = fetchAllPages { from, to -> postgrest["ledger_bills"].select {
+
         filter { eq("user_id", userId) }
         order("created_at", Order.DESCENDING)
-    }.decodeList<BillRow>()
+            range(from, to)
+        }.decodeList<BillRow>() }
 
-    override suspend fun listActivity(userId: String) = postgrest["activity"].select {
+    override suspend fun listActivity(userId: String) = fetchAllPages { from, to -> postgrest["activity"].select {
+
         filter { eq("user_id", userId) }
-    }.decodeList<ActivityInsert>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<ActivityInsert>() }
 
     override suspend fun insertBill(row: BillInsert) = postgrest["ledger_bills"]
         .insert(row) { select() }
@@ -74,7 +80,16 @@ class SupabaseBillsDataSource : BillsDataSource {
 
     override suspend fun insertAttachment(row: AttachmentInsert) = postgrest["attachments"]
         .insert(row) { select() }
-        .decodeSingle<AttachmentInsert>()
+        .decodeSingle<com.ezfinance.app.data.model.AttachmentRow>()
+
+    override suspend fun updateAttachmentEntity(userId: String, attachmentId: String, row: com.ezfinance.app.data.model.AttachmentEntityUpdate) {
+        postgrest["attachments"].update(row) {
+            filter {
+                eq("id", attachmentId)
+                eq("user_id", userId)
+            }
+        }
+    }
 
     override suspend fun insertActivity(row: ActivityInsert) = postgrest["activity"]
         .insert(row) { select() }
@@ -130,7 +145,7 @@ class BillsRepository(
                 userId = userId,
                 ledgerEntryId = input.ledgerEntryId?.takeIf { it.isNotBlank() },
                 contactId = input.contactId?.takeIf { it.isNotBlank() },
-                attachmentId = attachment.entityId,
+                attachmentId = attachment.id,
                 billNumber = input.billNumber?.takeIf { it.isNotBlank() },
                 billDate = input.billDate?.takeIf { it.isNotBlank() },
                 billAmount = input.billAmount,
@@ -138,6 +153,15 @@ class BillsRepository(
                 imageUrl = input.imageUrl,
             ),
         )
+        // Audit M10: replace the "pending" placeholder entity with the real bill id.
+        // Best-effort: the bill already references the attachment by its real id.
+        runCatching {
+            source.updateAttachmentEntity(
+                userId,
+                attachment.id,
+                com.ezfinance.app.data.model.AttachmentEntityUpdate(entityId = created.id),
+            )
+        }
         source.insertActivity(
             ActivityInsert(userId = userId, kind = "bill_added", summary = "Added a ledger bill", entityId = created.id),
         )
@@ -151,32 +175,40 @@ class BillsRepository(
         val signature: SignerResponse = bridge.sign(billSignerRequest(mime, bytes.size)).getOrThrow()
         require(signature.cloudName.matches(Regex("[A-Za-z0-9_-]+"))) { "Invalid Cloudinary cloud name" }
         val boundary = "----EZfinanceBillBoundary"
-        val connection = URL("https://api.cloudinary.com/v1_1/${signature.cloudName}/image/upload")
-            .openConnection() as HttpURLConnection
-        connection.requestMethod = "POST"
-        connection.doOutput = true
-        connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-        val body = ByteArrayOutputStream().apply {
-            fun field(name: String, value: String) {
-                val safe = safeMultipartValue(value, boundary)
-                write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$safe\r\n".toByteArray())
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val connection = URL("https://api.cloudinary.com/v1_1/${signature.cloudName}/image/upload")
+                .openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                connection.doOutput = true
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 120_000
+                connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                val body = ByteArrayOutputStream().apply {
+                    fun field(name: String, value: String) {
+                        val safe = safeMultipartValue(value, boundary)
+                        write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$safe\r\n".toByteArray())
+                    }
+                    field("api_key", signature.apiKey)
+                    field("timestamp", signature.timestamp.toString())
+                    field("signature", signature.signature)
+                    field("folder", signature.folder)
+                    write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"bill\"\r\n".toByteArray())
+                    write("Content-Type: $mime\r\n\r\n".toByteArray())
+                    write(bytes)
+                    write("\r\n--$boundary--\r\n".toByteArray())
+                }.toByteArray()
+                connection.outputStream.use { it.write(body) }
+                val response = readBounded(connection.inputStream)
+                val json = billJson.parseToJsonElement(response).jsonObject
+                val url = json["secure_url"]?.jsonPrimitive?.content.orEmpty()
+                val publicId = json["public_id"]?.jsonPrimitive?.content.orEmpty()
+                require(validCloudinaryUrl(url)) { "Cloudinary did not return a secure URL" }
+                BillUpload(url, publicId)
+            } finally {
+                connection.disconnect()
             }
-            field("api_key", signature.apiKey)
-            field("timestamp", signature.timestamp.toString())
-            field("signature", signature.signature)
-            field("folder", signature.folder)
-            write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"bill\"\r\n".toByteArray())
-            write("Content-Type: $mime\r\n\r\n".toByteArray())
-            write(bytes)
-            write("\r\n--$boundary--\r\n".toByteArray())
-        }.toByteArray()
-        connection.outputStream.use { it.write(body) }
-        val response = readBounded(connection.inputStream)
-        val json = billJson.parseToJsonElement(response).jsonObject
-        val url = json["secure_url"]?.jsonPrimitive?.content.orEmpty()
-        val publicId = json["public_id"]?.jsonPrimitive?.content.orEmpty()
-        require(validCloudinaryUrl(url)) { "Cloudinary did not return a secure URL" }
-        BillUpload(url, publicId)
+        }
     }
 
     /** One audit row; no hard delete; attachment metadata is left untouched. */

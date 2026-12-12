@@ -117,6 +117,8 @@ data class MunimUiState(
     val connectedLabel: String? = null,
     /** A send hit the no-key path: sheet shows setup guidance, not a bare error (plan C4). */
     val needsSetup: Boolean = false,
+    /** Audit insert failed (e.g. ai_audit table missing): writes fail closed (audit M11). */
+    val auditUnavailable: Boolean = false,
 )
 
 const val MUNIM_SYSTEM_PROMPT =
@@ -219,7 +221,7 @@ class MunimViewModel(
         cancelled = false
         if (atts.isNotEmpty()) {
             viewModelScope.launch {
-                audit.record(
+                recordAudit(
                     "attachment",
                     buildJsonObject {
                         put("files", atts.joinToString(", ") { it.name })
@@ -283,7 +285,7 @@ class MunimViewModel(
                         return
                     }
                     lastError = e
-                    audit.record(
+                    recordAudit(
                         "chat", "{}", null, null, "fallback", "fallback",
                         "${profile.label}: ${status?.let { "HTTP $it " }.orEmpty()}${e.message ?: "network error"}",
                     )
@@ -352,8 +354,38 @@ class MunimViewModel(
         }
     }
 
+    /**
+     * Audit M11: records one audit row; on failure flips [MunimUiState.auditUnavailable]
+     * and posts a chat note so gated/auto writes fail closed instead of running unaudited.
+     */
+    private suspend fun recordAudit(
+        toolName: String,
+        argsJson: String,
+        before: String?,
+        resultId: String?,
+        actor: String,
+        status: String,
+        undoNote: String? = null,
+    ): Boolean {
+        val ok = audit.record(toolName, argsJson, before, resultId, actor, status, undoNote)
+        if (!ok && !_uiState.value.auditUnavailable) {
+            _uiState.update { it.copy(auditUnavailable = true) }
+            addNote("Audit recording unavailable (ai_audit table missing?) — Munim writes are paused until it works.")
+        }
+        return ok
+    }
+
     /** Returns false when the loop must pause for human approval. */
     private suspend fun processCall(call: MunimToolCall, config: MunimSettings): Boolean {
+        if (_uiState.value.auditUnavailable) {
+            history += MunimChatMessage(
+                role = "tool",
+                content = "Error: audit recording unavailable — writes paused.",
+                toolCallId = call.id,
+            )
+            addToolCard(call, "blocked: audit unavailable")
+            return true
+        }
         if (toolCallsThisTurn >= config.maxToolCallsPerMessage) {
             history += MunimChatMessage(
                 role = "tool",
@@ -369,13 +401,13 @@ class MunimViewModel(
                 val auto = outcome.value
                 addToolCard(call, "done")
                 history += MunimChatMessage(role = "tool", content = auto.resultText, toolCallId = call.id)
-                audit.record(call.name, call.argumentsJson, null, auto.resultId, "auto", "done")
+                recordAudit(call.name, call.argumentsJson, null, auto.resultId, "auto", "done")
                 true
             }
             is ToolOutcome.Error -> {
                 addToolCard(call, "error")
                 history += MunimChatMessage(role = "tool", content = "Error: ${outcome.message}", toolCallId = call.id)
-                audit.record(call.name, call.argumentsJson, null, null, "auto", "error", outcome.message)
+                recordAudit(call.name, call.argumentsJson, null, null, "auto", "error", outcome.message)
                 true
             }
             is ToolOutcome.Confirm -> {
@@ -395,6 +427,10 @@ class MunimViewModel(
         val card = _uiState.value.lines.filterIsInstance<ChatLine.ConfirmCard>().firstOrNull { it.action.id == actionId }
             ?: return
         val call = pausedCall ?: return
+        if (_uiState.value.auditUnavailable) {
+            addNote("Audit recording unavailable — this write is paused until audit recording works.")
+            return
+        }
         viewModelScope.launch {
             updateCard(actionId, "approved…")
             val result = runCatching { card.action.execute() }
@@ -403,7 +439,7 @@ class MunimViewModel(
                     updateCard(actionId, "approved")
                     history += MunimChatMessage(role = "tool", content = auto.resultText, toolCallId = call.id)
                     turnCommittedIndex = history.size
-                    audit.record(card.action.toolName, call.argumentsJson, card.action.beforeText, auto.resultId, "approve", "done")
+                    recordAudit(card.action.toolName, call.argumentsJson, card.action.beforeText, auto.resultId, "approve", "done")
                     if (auto.undo != null) {
                         _uiState.update { it.copy(lastUndo = auto.undo, undoLabel = "Undo: ${card.action.toolName}") }
                     }
@@ -412,7 +448,7 @@ class MunimViewModel(
                     updateCard(actionId, "error")
                     history += MunimChatMessage(role = "tool", content = "Error: ${e.message}", toolCallId = call.id)
                     turnCommittedIndex = history.size
-                    audit.record(card.action.toolName, call.argumentsJson, card.action.beforeText, null, "approve", "error")
+                    recordAudit(card.action.toolName, call.argumentsJson, card.action.beforeText, null, "approve", "error")
                 },
             )
             _uiState.update { it.copy(awaitingActionId = null) }
@@ -429,7 +465,7 @@ class MunimViewModel(
         history += MunimChatMessage(role = "tool", content = "Rejected by the user. Do not retry this action.", toolCallId = call.id)
         turnCommittedIndex = history.size
         viewModelScope.launch {
-            audit.record(card.action.toolName, call.argumentsJson, card.action.beforeText, null, "reject", "rejected")
+            recordAudit(card.action.toolName, call.argumentsJson, card.action.beforeText, null, "reject", "rejected")
         }
         _uiState.update { it.copy(awaitingActionId = null) }
         pausedCall = null
@@ -447,11 +483,11 @@ class MunimViewModel(
             registry.undo(undo).fold(
                 onSuccess = { text ->
                     addNote(text)
-                    audit.record("undo:${undo.kind}", "{}", null, undo.targetId, "approve", "undone")
+                    recordAudit("undo:${undo.kind}", "{}", null, undo.targetId, "approve", "undone")
                 },
                 onFailure = { e ->
                     addNote("Undo unavailable: ${e.message}")
-                    audit.record("undo:${undo.kind}", "{}", null, undo.targetId, "approve", "undo_unavailable", e.message)
+                    recordAudit("undo:${undo.kind}", "{}", null, undo.targetId, "approve", "undo_unavailable", e.message)
                 },
             )
             _uiState.update { it.copy(running = false) }

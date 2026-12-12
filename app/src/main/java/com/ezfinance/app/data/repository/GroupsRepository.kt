@@ -1,4 +1,5 @@
 package com.ezfinance.app.data.repository
+import io.github.jan.supabase.postgrest.query.Order
 
 import com.ezfinance.app.data.SupabaseProvider
 import com.ezfinance.app.data.model.GroupRow
@@ -40,22 +41,34 @@ class SupabaseGroupsDataSource : GroupsDataSource {
     private val postgrest get() = SupabaseProvider.client.postgrest
 
     // RLS allows owners and members; a user_id filter would wrongly hide member groups.
-    override suspend fun groups() = postgrest["groups"].select().decodeList<GroupRow>()
+    override suspend fun groups() = fetchAllPages { from, to -> postgrest["groups"].select {
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<GroupRow>() }
 
     override suspend fun expenses(groupIds: List<String>): List<SplitExpenseRow> =
-        if (groupIds.isEmpty()) emptyList() else postgrest["split_expenses"].select {
+        if (groupIds.isEmpty()) emptyList() else fetchAllPages { from, to -> postgrest["split_expenses"].select {
+
             filter { isIn("group_id", groupIds.map { it as Any }) }
-        }.decodeList<SplitExpenseRow>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<SplitExpenseRow>() }
 
     override suspend fun shares(groupIds: List<String>): List<SplitShareRow> =
-        if (groupIds.isEmpty()) emptyList() else postgrest["split_shares"].select {
+        if (groupIds.isEmpty()) emptyList() else fetchAllPages { from, to -> postgrest["split_shares"].select {
+
             filter { isIn("group_id", groupIds.map { it as Any }) }
-        }.decodeList<SplitShareRow>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<SplitShareRow>() }
 
     override suspend fun settlements(groupIds: List<String>): List<SettlementRow> =
-        if (groupIds.isEmpty()) emptyList() else postgrest["settlements"].select {
+        if (groupIds.isEmpty()) emptyList() else fetchAllPages { from, to -> postgrest["settlements"].select {
+
             filter { isIn("group_id", groupIds.map { it as Any }) }
-        }.decodeList<SettlementRow>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<SettlementRow>() }
 }
 
 /** Pure projection; all net arithmetic delegates to the golden-vector balance engine. */
@@ -142,6 +155,7 @@ class GroupsRepository(
         date: String,
         memberIds: List<String>,
         payerUserId: String = userIdProvider(),
+        categoryId: String? = null,
     ): Result<String> = runCatching {
         require(amount > 0) { "Amount must be greater than zero" }
         require(title.isNotBlank()) { "Title is required" }
@@ -151,15 +165,57 @@ class GroupsRepository(
         val perShare = totalCents / members.size
         val remainder = (totalCents - perShare * members.size).toDouble() / 100.0
         val expense = SupabaseProvider.client.postgrest["split_expenses"]
-            .insert(GroupExpenseInsert(groupId, payerUserId, title.trim(), amount, currency, date))
+            .insert(GroupExpenseInsert(groupId, payerUserId, title.trim(), amount, currency, date, categoryId = categoryId?.takeIf { it.isNotBlank() }))
             .decodeSingle<GroupExpenseIdRow>()
-        members.forEach { member ->
+        // Audit H3: one array insert for all shares (no per-member HTTP loop).
+        // Expense+shares still spans two calls; true atomicity needs an RPC (deferred).
+        val shareRows = members.map { member ->
             val share = perShare / 100.0 + if (member == payerUserId) remainder else 0.0
-            SupabaseProvider.client.postgrest["split_shares"].insert(
-                GroupShareInsert(expense.id, groupId, member, share, currency = currency),
-            )
+            GroupShareInsert(expense.id, groupId, member, share, currency = currency)
         }
+        SupabaseProvider.client.postgrest["split_shares"].insert(shareRows) { select() }
+            .decodeList<GroupShareInsert>()
         expense.id
+    }
+
+    /** Record a settlement payment between two group members (Quick Add / Munim settle_up parity). */
+    suspend fun settle(
+        groupId: String,
+        fromUserId: String,
+        toUserId: String,
+        amount: Double,
+        currency: String,
+        date: String,
+        notes: String? = null,
+    ): Result<String> = runCatching {
+        require(amount > 0) { "Amount must be greater than zero" }
+        require(fromUserId != toUserId) { "From and to must differ" }
+        val row = SupabaseProvider.client.postgrest["settlements"]
+            .insert(SettlementInsertRow(groupId, fromUserId, toUserId, amount, currency, date, notes?.takeIf { it.isNotBlank() }, userIdProvider()))
+            .decodeSingle<GroupExpenseIdRow>()
+        row.id
+    }
+
+    /** Hard-delete a settlement row (undo path; settlements have no soft-delete column). */
+    suspend fun deleteSettlement(id: String): Result<Unit> = runCatching {
+        SupabaseProvider.client.postgrest["settlements"].delete {
+            filter {
+                eq("id", id)
+            }
+        }
+        Unit
+    }
+
+    /** Soft-delete a split expense (undo path). */
+    suspend fun deleteExpense(id: String): Result<Unit> = runCatching {
+        SupabaseProvider.client.postgrest["split_expenses"].update(
+            com.ezfinance.app.data.model.DeletedAtUpdate(java.time.Instant.now().toString()),
+        ) {
+            filter {
+                eq("id", id)
+            }
+        }
+        Unit
     }
 }
 
@@ -176,6 +232,20 @@ private data class GroupExpenseInsert(
     val currency: String,
     val date: String,
     @kotlinx.serialization.SerialName("split_rule") val splitRule: String = "equal",
+    @kotlinx.serialization.SerialName("category_id") val categoryId: String? = null,
+)
+
+@kotlinx.serialization.Serializable
+private data class SettlementInsertRow(
+    @kotlinx.serialization.SerialName("group_id") val groupId: String,
+    @kotlinx.serialization.SerialName("from_user_id") val fromUserId: String,
+    @kotlinx.serialization.SerialName("to_user_id") val toUserId: String,
+    @kotlinx.serialization.Serializable(with = com.ezfinance.app.data.model.MoneySerializer::class)
+    val amount: Double,
+    val currency: String,
+    val date: String,
+    val notes: String? = null,
+    @kotlinx.serialization.SerialName("created_by") val createdBy: String,
 )
 
 @kotlinx.serialization.Serializable

@@ -254,6 +254,73 @@ val SendArrowIcon: ImageVector by lazy {
     }.build()
 }
 
+/** Wallet for the Finance hub (audit L7): rounded body, card slot and dot. */
+val WalletIcon: ImageVector by lazy {
+    ImageVector.Builder(name = "Wallet", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(6f, 6f)
+            lineTo(18.5f, 6f)
+            curveTo(19.9f, 6f, 21f, 7.1f, 21f, 8.5f)
+            lineTo(21f, 15.5f)
+            curveTo(21f, 16.9f, 19.9f, 18f, 18.5f, 18f)
+            lineTo(6f, 18f)
+            curveTo(4.6f, 18f, 3.5f, 16.9f, 3.5f, 15.5f)
+            lineTo(3.5f, 8.5f)
+            curveTo(3.5f, 7.1f, 4.6f, 6f, 6f, 6f)
+            close()
+            moveTo(14.5f, 10.5f)
+            lineTo(18f, 10.5f)
+            moveTo(15.6f, 14f)
+            curveTo(16.5f, 14f, 17.2f, 13.3f, 17.2f, 12.4f)
+            curveTo(17.2f, 11.5f, 16.5f, 10.8f, 15.6f, 10.8f)
+            curveTo(14.7f, 10.8f, 14f, 11.5f, 14f, 12.4f)
+            curveTo(14f, 13.3f, 14.7f, 14f, 15.6f, 14f)
+            close()
+        }
+    }.build()
+}
+
+/** Two-person group glyph for the Splitee hub (audit L7). */
+val GroupPeopleIcon: ImageVector by lazy {
+    ImageVector.Builder(name = "GroupPeople", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            // main head
+            moveTo(9f, 5.6f)
+            curveTo(11f, 5.6f, 12.2f, 6.9f, 12.2f, 8.5f)
+            curveTo(12.2f, 10.1f, 11f, 11.4f, 9f, 11.4f)
+            curveTo(7f, 11.4f, 5.8f, 10.1f, 5.8f, 8.5f)
+            curveTo(5.8f, 6.9f, 7f, 5.6f, 9f, 5.6f)
+            close()
+            // main shoulders
+            moveTo(3.5f, 19.5f)
+            curveTo(3.5f, 15.8f, 6.2f, 14f, 9f, 14f)
+            curveTo(11.8f, 14f, 14.5f, 15.8f, 14.5f, 19.5f)
+            // second head (right, slightly smaller/behind)
+            moveTo(17.2f, 6.8f)
+            curveTo(18.6f, 6.8f, 19.7f, 7.9f, 19.7f, 9.3f)
+            curveTo(19.7f, 10.7f, 18.6f, 11.8f, 17.2f, 11.8f)
+            curveTo(15.8f, 11.8f, 14.7f, 10.7f, 14.7f, 9.3f)
+            curveTo(14.7f, 7.9f, 15.8f, 6.8f, 17.2f, 6.8f)
+            close()
+            // second shoulders
+            moveTo(15.8f, 19.5f)
+            curveTo(16.1f, 16.6f, 18.3f, 15.2f, 20.5f, 15.6f)
+        }
+    }.build()
+}
+
 /** Filled square stop glyph for the listening state. */
 val StopIcon: ImageVector by lazy {
     ImageVector.Builder(name = "Stop", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
@@ -263,6 +330,105 @@ val StopIcon: ImageVector by lazy {
             lineTo(17f, 17f)
             lineTo(7f, 17f)
             close()
+        }
+    }.build()
+}
+
+/** Arrow up-right (money out). */
+val ArrowOutIcon: ImageVector by lazy {
+    ImageVector.Builder(name = "ArrowOut", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        path(fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+            moveTo(7f, 17f)
+            lineTo(17f, 7f)
+            moveTo(8f, 7f)
+            lineTo(17f, 7f)
+            lineTo(17f, 16f)
+        }
+    }.build()
+}
+
+/** Arrow down-left (money in). */
+val ArrowInIcon: ImageVector by lazy {
+    ImageVector.Builder(name = "ArrowIn", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        path(fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+            moveTo(17f, 7f)
+            lineTo(7f, 17f)
+            moveTo(16f, 17f)
+            lineTo(7f, 17f)
+            lineTo(7f, 8f)
+        }
+    }.build()
+}
+
+/** Single person (ledger contact). */
+val PersonIcon: ImageVector by lazy {
+    ImageVector.Builder(name = "Person", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        path(fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+            moveTo(12f, 4.5f)
+            curveTo(13.9f, 4.5f, 15.5f, 6.1f, 15.5f, 8f)
+            curveTo(15.5f, 9.9f, 13.9f, 11.5f, 12f, 11.5f)
+            curveTo(10.1f, 11.5f, 8.5f, 9.9f, 8.5f, 8f)
+            curveTo(8.5f, 6.1f, 10.1f, 4.5f, 12f, 4.5f)
+            close()
+            moveTo(5f, 20f)
+            curveTo(5f, 16.1f, 8.1f, 14f, 12f, 14f)
+            curveTo(15.9f, 14f, 19f, 16.1f, 19f, 20f)
+        }
+    }.build()
+}
+
+/** Target/bullseye (goals). */
+val TargetIcon: ImageVector by lazy {
+    ImageVector.Builder(name = "Target", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        path(fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+            moveTo(12f, 3f)
+            curveTo(17f, 3f, 21f, 7f, 21f, 12f)
+            curveTo(21f, 17f, 17f, 21f, 12f, 21f)
+            curveTo(7f, 21f, 3f, 17f, 3f, 12f)
+            curveTo(3f, 7f, 7f, 3f, 12f, 3f)
+            close()
+            moveTo(12f, 7.5f)
+            curveTo(14.7f, 7.5f, 16.5f, 9.3f, 16.5f, 12f)
+            curveTo(16.5f, 14.7f, 14.7f, 16.5f, 12f, 16.5f)
+            curveTo(9.3f, 16.5f, 7.5f, 14.7f, 7.5f, 12f)
+            curveTo(7.5f, 9.3f, 9.3f, 7.5f, 12f, 7.5f)
+            close()
+        }
+    }.build()
+}
+
+/** Bars (budgets/analytics). */
+val ChartIcon: ImageVector by lazy {
+    ImageVector.Builder(name = "Chart", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        path(fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round) {
+            moveTo(6f, 20f)
+            lineTo(6f, 14f)
+            moveTo(12f, 20f)
+            lineTo(12f, 6f)
+            moveTo(18f, 20f)
+            lineTo(18f, 11f)
+        }
+    }.build()
+}
+
+/** Receipt (scans). */
+val ReceiptIcon: ImageVector by lazy {
+    ImageVector.Builder(name = "Receipt", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        path(fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+            moveTo(6f, 2.5f)
+            lineTo(18f, 2.5f)
+            lineTo(18f, 21.5f)
+            lineTo(16f, 20f)
+            lineTo(14f, 21.5f)
+            lineTo(12f, 20f)
+            lineTo(10f, 21.5f)
+            lineTo(8f, 20f)
+            lineTo(6f, 21.5f)
+            close()
+            moveTo(9f, 8f)
+            lineTo(15f, 8f)
+            moveTo(9f, 12f)
+            lineTo(15f, 12f)
         }
     }.build()
 }

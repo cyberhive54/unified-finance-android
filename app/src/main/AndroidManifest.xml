@@ -37,6 +37,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Audit M14 (accepted risk, deferred): custom schemes are not exclusive,
+                 so a rival app could claim ezfinance://auth/reset and capture the recovery
+                 token. Proper fix is verified HTTPS App Links once the web domain is live
+                 (assetlinks.json); until then this is a documented sideload-only trade-off. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

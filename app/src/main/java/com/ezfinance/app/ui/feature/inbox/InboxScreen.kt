@@ -56,6 +56,7 @@ import com.ezfinance.app.data.capture.confidencePctForTier
 import com.ezfinance.app.data.capture.enhanceScanImage
 import com.ezfinance.app.data.capture.processScanBitmap
 import com.ezfinance.app.data.capture.ParserRegistry
+import com.ezfinance.app.data.capture.classifySender
 import com.ezfinance.app.data.capture.capturedDate
 import com.ezfinance.app.data.munim.MunimAuditRepository
 import com.ezfinance.app.data.munim.MunimClient
@@ -79,6 +80,7 @@ import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import com.kyant.shapes.Capsule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -100,7 +102,12 @@ data class InboxUiState(
     val notifications: List<NotificationRow> = emptyList(),
     val items: List<CapturedItem> = emptyList(),
     val detectedCount: Int = 0,
-    val accounts: List<Pair<String, String>> = emptyList(),
+    val accounts: List<com.ezfinance.app.data.repository.Account> = emptyList(),
+    val editAsLedger: Boolean = false,
+    val showCreateAccount: Boolean = false,
+    val createName: String = "",
+    val createType: String = "savings",
+    val createOpening: String = "0",
     val selectedIds: Set<String> = emptySet(),
     val editingId: String? = null,
     val editAmount: String = "",
@@ -156,8 +163,7 @@ class InboxViewModel(
             drainQueue(context)
             processSharedScans(context)
             loadNotifications()
-            val accounts = accountsRepository.load().getOrNull()?.accounts
-                ?.map { it.id to it.name }.orEmpty()
+            val accounts = accountsRepository.load().getOrNull()?.accounts.orEmpty()
             val count = capture.detectedCount()
             var loadError: String? = null
             val items = capture.load(_uiState.value.tab).fold(
@@ -200,42 +206,71 @@ class InboxViewModel(
     }
 
     /**
-     * SMS inbox backfill: last 90 days, capped at 1000 messages, cancellable by
-     * leaving the screen (the job is tied to this ViewModel's scope).
+     * SMS inbox backfill v2 (refinement R3): sender-filtered (bank/UPI/wallet only —
+     * non-bank SMS is never parsed), scanned in 30-day date chunks from the persisted
+     * watermark to now, resumable across runs. Range from Settings → AutoCapture
+     * (90d default / 1y / all). Cancellable by leaving the screen (VM scope).
      */
     fun runBackfill(context: Context) {
         if (_uiState.value.isBusy) return
         _uiState.update { it.copy(isBusy = true, progress = "Scanning SMS inbox…", error = null) }
         viewModelScope.launch {
-            val since = System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000
-            val staged = withContext(Dispatchers.IO) {
-                var count = 0
-                val cursor = context.contentResolver.query(
-                    Telephony.Sms.Inbox.CONTENT_URI,
-                    arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
-                    "${Telephony.Sms.DATE} >= ?",
-                    arrayOf(since.toString()),
-                    "${Telephony.Sms.DATE} DESC",
-                )
-                cursor?.use {
-                    var scanned = 0
-                    while (it.moveToNext() && scanned < 1000) {
-                        scanned++
-                        val sender = it.getString(0).orEmpty()
-                        val body = it.getString(1).orEmpty()
-                        val date = it.getLong(2)
-                        val parsed = ParserRegistry.parse(sender, body) ?: continue
-                        capture.stage("sms_backfill", sender, body, date, parsed)
-                        count++
+            val prefs = com.ezfinance.app.data.capture.CapturePrefs(context.applicationContext)
+            val snapshot = prefs.preferences.first()
+            val now = System.currentTimeMillis()
+            val rangeStart = if (snapshot.backfillRangeDays > 0) {
+                now - snapshot.backfillRangeDays.toLong() * 24 * 60 * 60 * 1000
+            } else {
+                0L
+            }
+            // Resume from watermark (1-day safety overlap; server dedup makes replays harmless).
+            val start = maxOf(rangeStart, snapshot.lastBackfillMs - 24L * 60 * 60 * 1000, 0L)
+            val chunkMs = 30L * 24 * 60 * 60 * 1000
+            var staged = 0
+            var cursorMs = start
+            while (cursorMs < now) {
+                val windowEnd = minOf(cursorMs + chunkMs, now)
+                _uiState.update { it.copy(progress = "Scanning SMS…") }
+                val windowCount = withContext(Dispatchers.IO) {
+                    var count = 0
+                    val cursor = context.contentResolver.query(
+                        Telephony.Sms.Inbox.CONTENT_URI,
+                        arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
+                        "${Telephony.Sms.DATE} >= ? AND ${Telephony.Sms.DATE} < ?",
+                        arrayOf(cursorMs.toString(), windowEnd.toString()),
+                        "${Telephony.Sms.DATE} ASC",
+                    )
+                    cursor?.use {
+                        while (it.moveToNext()) {
+                            val sender = it.getString(0).orEmpty()
+                            // Sender pre-filter: bank/UPI/wallet only.
+                            if (com.ezfinance.app.data.capture.classifySender(sender).kind ==
+                                com.ezfinance.app.data.capture.SenderKind.UNKNOWN
+                            ) {
+                                continue
+                            }
+                            val body = it.getString(1).orEmpty()
+                            val date = it.getLong(2)
+                            val parsed = ParserRegistry.parse(sender, body) ?: continue
+                            capture.stage("sms_backfill", sender, body, date, parsed)
+                            count++
+                        }
                     }
+                    count
                 }
-                count
+                staged += windowCount
+                prefs.setLastBackfillMs(windowEnd)
+                cursorMs = windowEnd
             }
             _uiState.update {
                 it.copy(
                     isBusy = false,
                     progress = null,
-                    message = if (staged > 0) "$staged payment(s) detected — review them below." else "No payments found in the last 90 days of SMS.",
+                    message = if (staged > 0) {
+                        "$staged payment(s) detected — review them below."
+                    } else {
+                        "No payments found in the selected SMS range."
+                    },
                 )
             }
             load(context)
@@ -350,19 +385,84 @@ class InboxViewModel(
 
     fun startEdit(item: CapturedItem) {
         val inferred = inferAccountId(item)
+        val senderClass = com.ezfinance.app.data.capture.classifySender(item.row.sender, item.row.source)
+        val derivedOpening = derivedOpeningBalance(item)
         _uiState.update {
             it.copy(
                 editingId = item.row.id,
-                editAmount = item.fields.amount.toString(),
+                editAmount = item.fields.amount?.toString().orEmpty(),
                 editDirection = item.fields.direction.ifBlank { "debit" },
                 editDate = item.row.capturedAt.take(10),
                 editCategory = item.fields.categoryHint.orEmpty(),
                 editAccountId = inferred,
+                editAsLedger = item.fields.suggestedContactId != null,
+                showCreateAccount = false,
+                createName = listOfNotNull(senderClass.label, item.fields.accountLast4?.let { "··$it" })
+                    .joinToString(" "),
+                createType = "savings",
+                createOpening = derivedOpening?.toString() ?: "0",
             )
         }
     }
 
-    fun cancelEdit() = _uiState.update { it.copy(editingId = null) }
+    /** Opening balance derived from the SMS balance-after (refinement round-2 lock). */
+    private fun derivedOpeningBalance(item: CapturedItem): Double? {
+        val balanceAfter = item.fields.balanceAfter ?: return null
+        val amount = item.fields.amount ?: return null
+        val signed = if (item.fields.direction == "credit") amount else -amount
+        return balanceAfter - signed
+    }
+
+    fun cancelEdit() = _uiState.update { it.copy(editingId = null, showCreateAccount = false) }
+
+    fun onEditAsLedger(value: Boolean) = _uiState.update { it.copy(editAsLedger = value) }
+    fun onToggleCreateAccount() = _uiState.update { it.copy(showCreateAccount = !it.showCreateAccount) }
+    fun onCreateName(value: String) = _uiState.update { it.copy(createName = value) }
+    fun onCreateType(value: String) = _uiState.update { it.copy(createType = value) }
+    fun onCreateOpening(value: String) = _uiState.update { it.copy(createOpening = value) }
+
+    /** Create a new account for this capture's unknown card and link it (refinement §4.2). */
+    fun createAccountForItem(item: CapturedItem) {
+        val state = _uiState.value
+        val name = state.createName.trim()
+        if (name.isBlank()) {
+            _uiState.update { it.copy(error = "Name the new account first.") }
+            return
+        }
+        val opening = state.createOpening.toDoubleOrNull() ?: 0.0
+        val last4 = item.fields.accountLast4
+        val senderClass = com.ezfinance.app.data.capture.classifySender(item.row.sender, item.row.source)
+        _uiState.update { it.copy(isBusy = true, error = null) }
+        viewModelScope.launch {
+            accountsRepository.create(
+                com.ezfinance.app.data.repository.AccountInput(
+                    name = name,
+                    type = state.createType,
+                    currency = item.fields.currency,
+                    openingBalance = opening,
+                    institution = senderClass.label,
+                    notes = last4?.let { "Card ··$it" },
+                ),
+            ).fold(
+                onSuccess = { created ->
+                    capture.upsertAccountLink(senderClass.bankKey, last4, created.id)
+                    val accounts = accountsRepository.load().getOrNull()?.accounts.orEmpty()
+                    _uiState.update {
+                        it.copy(
+                            accounts = accounts,
+                            editAccountId = created.id,
+                            showCreateAccount = false,
+                            isBusy = false,
+                            message = "Account created and linked.",
+                        )
+                    }
+                },
+                onFailure = { e ->
+                    _uiState.update { it.copy(isBusy = false, error = e.message ?: "Could not create the account") }
+                },
+            )
+        }
+    }
 
     fun onEditAmount(value: String) = _uiState.update { it.copy(editAmount = value) }
     fun onEditDirection(value: String) = _uiState.update { it.copy(editDirection = value) }
@@ -370,35 +470,56 @@ class InboxViewModel(
     fun onEditCategory(value: String) = _uiState.update { it.copy(editCategory = value) }
     fun onEditAccount(id: String) = _uiState.update { it.copy(editAccountId = id) }
 
+    /**
+     * Refinement R1: suggested (learned link / loaded resolution) first, then exact
+     * last-4 match with matching currency. No silent first-account fallback —
+     * unresolved returns null and the editor requires an explicit link/pick.
+     */
     private fun inferAccountId(item: CapturedItem): String? {
+        item.fields.suggestedAccountId?.let { return it }
+        val last4 = item.fields.accountLast4 ?: return null
         val accounts = _uiState.value.accounts
-        if (accounts.isEmpty()) return null
-        val last4 = item.fields.accountLast4
-        if (last4 != null) {
-            accounts.firstOrNull { last4 in it.second }?.let { return it.first }
-        }
-        return accounts.first().first
+        return accounts.firstOrNull {
+            it.last4 == last4 && it.currency.equals(item.fields.currency, ignoreCase = true)
+        }?.id
     }
 
     fun addOne(item: CapturedItem, context: Context) {
         val state = _uiState.value
-        val accountId = state.editAccountId ?: inferAccountId(item)
-        if (accountId == null) {
-            _uiState.update { it.copy(error = "Add an account first, then add this payment.") }
+        val amount = state.editAmount.toDoubleOrNull() ?: item.fields.amount
+        if (amount == null) {
+            _uiState.update { it.copy(error = "Enter an amount first, then add this payment.") }
             return
         }
-        val amount = state.editAmount.toDoubleOrNull() ?: item.fields.amount
         val date = state.editDate.ifBlank { item.row.capturedAt.take(10) }
+        val contactId = item.fields.suggestedContactId
         _uiState.update { it.copy(isBusy = true, error = null) }
         viewModelScope.launch {
-            capture.add(
-                item = item,
-                accountId = accountId,
-                category = state.editCategory.ifBlank { null },
-                direction = state.editDirection,
-                amount = amount,
-                date = date,
-            ).fold(
+            // Refinement R4: strong contact match defaults to a Ledger entry (toggle in editor).
+            val result = if (state.editAsLedger && contactId != null) {
+                capture.addLedger(
+                    item = item,
+                    contactId = contactId,
+                    direction = state.editDirection,
+                    amount = amount,
+                    date = date,
+                )
+            } else {
+                val accountId = state.editAccountId ?: inferAccountId(item)
+                if (accountId == null) {
+                    Result.failure(IllegalStateException("Link or pick an account first — create one if this card is new."))
+                } else {
+                    capture.add(
+                        item = item,
+                        accountId = accountId,
+                        category = state.editCategory.ifBlank { null },
+                        direction = state.editDirection,
+                        amount = amount,
+                        date = date,
+                    )
+                }
+            }
+            result.fold(
                 onSuccess = {
                     deleteScanFiles(item)
                     _uiState.update { it.copy(isBusy = false, editingId = null, message = "Added.") }
@@ -411,9 +532,16 @@ class InboxViewModel(
         }
     }
 
-    /** Quick add without opening the editor: inferred account, parsed fields as-is. */
+    /**
+     * Quick add without opening the editor — only when the account resolves
+     * confidently and no Ledger suggestion needs a decision (refinement R1/R4).
+     */
     fun quickAdd(item: CapturedItem, context: Context) {
         startEdit(item)
+        if (item.fields.suggestedContactId != null || inferAccountId(item) == null) {
+            _uiState.update { it.copy(error = "Link or pick an account first — create one if this card is new.") }
+            return
+        }
         addOne(item, context)
     }
 
@@ -426,19 +554,36 @@ class InboxViewModel(
             var added = 0
             var failure: String? = null
             for (item in targets) {
-                val accountId = inferAccountId(item)
-                if (accountId == null) {
-                    failure = "Add an account first, then add detected payments."
+                val itemAmount = item.fields.amount
+                if (itemAmount == null) {
+                    failure = "One detected item has no amount — open it to enter one."
                     break
                 }
-                capture.add(
-                    item = item,
-                    accountId = accountId,
-                    category = item.fields.categoryHint,
-                    direction = item.fields.direction.ifBlank { "debit" },
-                    amount = item.fields.amount,
-                    date = item.row.capturedAt.take(10),
-                ).fold(
+                val contactId = item.fields.suggestedContactId
+                val accountId = inferAccountId(item)
+                if (contactId == null && accountId == null) {
+                    failure = "Link or pick an account first, then add detected payments."
+                    break
+                }
+                val batchResult = if (contactId != null) {
+                    capture.addLedger(
+                        item = item,
+                        contactId = contactId,
+                        direction = item.fields.direction.ifBlank { "debit" },
+                        amount = itemAmount,
+                        date = item.row.capturedAt.take(10),
+                    )
+                } else {
+                    capture.add(
+                        item = item,
+                        accountId = accountId!!,
+                        category = item.fields.categoryHint,
+                        direction = item.fields.direction.ifBlank { "debit" },
+                        amount = itemAmount,
+                        date = item.row.capturedAt.take(10),
+                    )
+                }
+                batchResult.fold(
                     onSuccess = { added++; deleteScanFiles(item) },
                     onFailure = { failure = it.message },
                 )
@@ -672,7 +817,8 @@ private fun DetectedCard(
                 )
             }
             Text(
-                (if (isCredit) "+" else "−") + money(fields.currency, fields.amount),
+                fields.amount?.let { amount -> (if (isCredit) "+" else "−") + money(fields.currency, amount) }
+                    ?: "Amount missing",
                 style = MaterialTheme.typography.titleMedium,
                 color = if (isCredit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
             )
@@ -683,6 +829,7 @@ private fun DetectedCard(
             fields.categoryHint?.let { Chip(it) }
             fields.accountLast4?.let { Chip("··$it") }
             if (item.row.possibleDuplicate) Chip("Possible duplicate")
+            if (item.possibleTransfer) Chip("Possible own transfer")
         }
         if (confidencePctForTier(item.row.confidence) < 75 && item.row.rawBody != null) {
             Spacer(Modifier.height(6.dp))
@@ -705,16 +852,71 @@ private fun DetectedCard(
                 EZField("Amount", state.editAmount, viewModel::onEditAmount)
                 EZField("Date (YYYY-MM-DD)", state.editDate, viewModel::onEditDate)
                 EZField("Category", state.editCategory, viewModel::onEditCategory)
-                if (state.accounts.isNotEmpty()) {
-                    EZPillRow(
-                        options = state.accounts,
-                        selected = state.accounts.firstOrNull { it.first == state.editAccountId } ?: state.accounts.first(),
-                        onSelect = { viewModel.onEditAccount(it.first) },
+                if (item.fields.suggestedContactId != null) {
+                    Text(
+                        "Looks like a contact payment — add as a Ledger entry?",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    EZSegmentedSelector(
+                        options = listOf("transaction" to "Transaction", "ledger" to "Ledger entry"),
+                        selected = listOf("transaction" to "Transaction", "ledger" to "Ledger entry")
+                            .firstOrNull { (it.first == "ledger") == state.editAsLedger } ?: ("transaction" to "Transaction"),
+                        onSelect = { viewModel.onEditAsLedger(it.first == "ledger") },
                         label = { it.second },
                     )
                 }
+                if (state.accounts.isNotEmpty()) {
+                    EZPillRow(
+                        options = state.accounts,
+                        selected = state.accounts.firstOrNull { it.id == state.editAccountId } ?: state.accounts.first(),
+                        onSelect = { viewModel.onEditAccount(it.id) },
+                        label = { account ->
+                            listOfNotNull(account.name, account.last4?.let { "··$it" }).joinToString(" ")
+                        },
+                    )
+                }
+                if (item.fields.accountLast4 != null && state.editAccountId == null && item.fields.suggestedAccountId == null) {
+                    val senderClass = remember(item.row.sender, item.row.source) {
+                        classifySender(item.row.sender, item.row.source)
+                    }
+                    Text(
+                        "New card ··${item.fields.accountLast4}" +
+                            (senderClass.label?.let { " ($it)" } ?: "") +
+                            " — link it to an account above, or create one.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = viewModel::onToggleCreateAccount, enabled = !state.isBusy) {
+                        Text("Create account for this card")
+                    }
+                    if (state.showCreateAccount) {
+                        EZField("Account name", state.createName, viewModel::onCreateName)
+                        EZPillRow(
+                            options = listOf("savings", "checking", "cash", "credit", "investment", "other"),
+                            selected = state.createType,
+                            onSelect = viewModel::onCreateType,
+                            label = { it.replaceFirstChar { c -> c.uppercaseChar() } },
+                        )
+                        EZField("Opening balance", state.createOpening, viewModel::onCreateOpening)
+                        Text(
+                            "Opening balance defaults to the balance stated in this message (editable).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        EZButton(
+                            "Create & link",
+                            onClick = { viewModel.createAccountForItem(item) },
+                            enabled = !state.isBusy,
+                        )
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EZButton("Add transaction", onClick = { viewModel.addOne(item, context) }, enabled = !state.isBusy, modifier = Modifier.weight(1f))
+                    EZButton(
+                        if (state.editAsLedger && item.fields.suggestedContactId != null) "Add ledger entry" else "Add transaction",
+                        onClick = { viewModel.addOne(item, context) },
+                        enabled = !state.isBusy,
+                        modifier = Modifier.weight(1f),
+                    )
                     TextButton(onClick = viewModel::cancelEdit, enabled = !state.isBusy) { Text("Cancel") }
                 }
             } else {

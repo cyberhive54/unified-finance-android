@@ -131,61 +131,97 @@ interface OverviewDataSource {
 class SupabaseOverviewDataSource : OverviewDataSource {
     private val postgrest get() = SupabaseProvider.client.postgrest
 
-    override suspend fun accounts(userId: String) = postgrest["money_accounts"].select {
-        filter { eq("user_id", userId) }
-    }.decodeList<AccountRow>()
+    override suspend fun accounts(userId: String) = fetchAllPages { from, to -> postgrest["money_accounts"].select {
 
-    override suspend fun ledger(userId: String) = postgrest["ledger_entries"].select {
         filter { eq("user_id", userId) }
-    }.decodeList<TransactionRow>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<AccountRow>() }
 
-    override suspend fun budgets(userId: String) = postgrest["budgets"].select {
-        filter { eq("user_id", userId) }
-    }.decodeList<BudgetRow>()
+    override suspend fun ledger(userId: String) = fetchAllPages { from, to -> postgrest["ledger_entries"].select {
 
-    override suspend fun goals(userId: String) = postgrest["goals"].select {
         filter { eq("user_id", userId) }
-    }.decodeList<GoalRow>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<TransactionRow>() }
+
+    override suspend fun budgets(userId: String) = fetchAllPages { from, to -> postgrest["budgets"].select {
+
+        filter { eq("user_id", userId) }
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<BudgetRow>() }
+
+    override suspend fun goals(userId: String) = fetchAllPages { from, to -> postgrest["goals"].select {
+
+        filter { eq("user_id", userId) }
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<GoalRow>() }
 
     // Group visibility is enforced by RLS (owner or member), not by a user_id filter.
-    override suspend fun groups() = postgrest["groups"].select().decodeList<GroupRow>()
+    override suspend fun groups() = fetchAllPages { from, to -> postgrest["groups"].select {
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<GroupRow>() }
 
     override suspend fun expenses(groupIds: List<String>): List<SplitExpenseRow> =
-        if (groupIds.isEmpty()) emptyList() else postgrest["split_expenses"].select {
+        if (groupIds.isEmpty()) emptyList() else fetchAllPages { from, to -> postgrest["split_expenses"].select {
+
             filter { isIn("group_id", groupIds.map { it as Any }) }
-        }.decodeList<SplitExpenseRow>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<SplitExpenseRow>() }
 
     override suspend fun shares(groupIds: List<String>): List<SplitShareRow> =
-        if (groupIds.isEmpty()) emptyList() else postgrest["split_shares"].select {
+        if (groupIds.isEmpty()) emptyList() else fetchAllPages { from, to -> postgrest["split_shares"].select {
+
             filter { isIn("group_id", groupIds.map { it as Any }) }
-        }.decodeList<SplitShareRow>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<SplitShareRow>() }
 
     override suspend fun settlements(groupIds: List<String>): List<SettlementRow> =
-        if (groupIds.isEmpty()) emptyList() else postgrest["settlements"].select {
-            filter { isIn("group_id", groupIds.map { it as Any }) }
-        }.decodeList<SettlementRow>()
+        if (groupIds.isEmpty()) emptyList() else fetchAllPages { from, to -> postgrest["settlements"].select {
 
-    override suspend fun activity(userId: String) = postgrest["activity"].select {
+            filter { isIn("group_id", groupIds.map { it as Any }) }
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<SettlementRow>() }
+
+    override suspend fun activity(userId: String) = fetchAllPages { from, to -> postgrest["activity"].select {
         filter { eq("user_id", userId) }
         order("created_at", Order.DESCENDING)
-        limit(6)
-    }.decodeList<ActivityRow>()
+        range(from, to)
+    }.decodeList<ActivityRow>() }
 
-    override suspend fun categories(userId: String) = postgrest["categories"].select {
-        filter { eq("user_id", userId) }
-    }.decodeList<CategoryRow>()
+    override suspend fun categories(userId: String) = fetchAllPages { from, to -> postgrest["categories"].select {
 
-    override suspend fun contacts(userId: String) = postgrest["contacts"].select {
         filter { eq("user_id", userId) }
-    }.decodeList<ContactRow>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<CategoryRow>() }
 
-    override suspend fun goalLogs(userId: String) = postgrest["goal_logs"].select {
-        filter { eq("user_id", userId) }
-    }.decodeList<GoalLogRow>()
+    override suspend fun contacts(userId: String) = fetchAllPages { from, to -> postgrest["contacts"].select {
 
-    override suspend fun bills(userId: String) = postgrest["ledger_bills"].select {
         filter { eq("user_id", userId) }
-    }.decodeList<BillRow>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<ContactRow>() }
+
+    override suspend fun goalLogs(userId: String) = fetchAllPages { from, to -> postgrest["goal_logs"].select {
+
+        filter { eq("user_id", userId) }
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<GoalLogRow>() }
+
+    override suspend fun bills(userId: String) = fetchAllPages { from, to -> postgrest["ledger_bills"].select {
+
+        filter { eq("user_id", userId) }
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<BillRow>() }
 }
 
 private fun MutableMap<String, Double>.add(currency: String, amount: Double) {
@@ -221,7 +257,7 @@ fun buildOverview(
     val livePersonal = entries.filter { it.source == "personal" && it.deletedAt == null && it.transferPairId == null }
     val balance = LinkedHashMap<String, Double>()
     for (account in accounts) {
-        balance.add(account.currency, BalanceEngine.computeAccountBalance(asOfEntries, account.id, account.openingBalance))
+        balance.add(account.currency, BalanceEngine.computeAccountBalance(asOfEntries.filter { it.currency == account.currency }, account.id, account.openingBalance))
     }
     val income = LinkedHashMap<String, Double>()
     val expenseTotals = LinkedHashMap<String, Double>()
@@ -237,19 +273,21 @@ fun buildOverview(
     val contactItems = mutableListOf<ContactBalanceItem>()
     val ledgerRows = asOfEntries.filter { it.source == "ledger" && it.deletedAt == null }
     for (contactId in ledgerRows.mapNotNull { it.contactId }.distinct()) {
-        val rows = ledgerRows.filter { it.contactId == contactId }
-        val currency = rows.firstOrNull()?.currency ?: continue
-        val net = BalanceEngine.computeContactBalance(rows, contactId)
-        if (net > 0) owed.add(currency, net) else if (net < 0) owe.add(currency, -net)
-        if (kotlin.math.abs(net) >= 0.01) {
-            contactItems += ContactBalanceItem(contactId, contactNames[contactId] ?: "Contact", net, currency)
+        // Audit H4: group by currency first — never net a contact across currencies.
+        val byCurrency = ledgerRows.filter { it.contactId == contactId }.groupBy { it.currency }
+        for ((currency, rows) in byCurrency) {
+            val net = BalanceEngine.computeContactBalance(rows, contactId)
+            if (net > 0) owed.add(currency, net) else if (net < 0) owe.add(currency, -net)
+            if (kotlin.math.abs(net) >= 0.01) {
+                contactItems += ContactBalanceItem(contactId, contactNames[contactId] ?: "Contact", net, currency)
+            }
         }
     }
 
     val accountItems = accounts.filter { it.isActive }.map { account ->
         val accEntries = asOfEntries.filter { it.accountId == account.id }
         val amount = if (accEntries.isEmpty() && account.openingBalance == 0.0) null
-            else BalanceEngine.computeAccountBalance(asOfEntries, account.id, account.openingBalance)
+            else BalanceEngine.computeAccountBalance(asOfEntries.filter { it.currency == account.currency }, account.id, account.openingBalance)
         OverviewAccountItem(
             id = account.id,
             name = account.name,
@@ -263,10 +301,15 @@ fun buildOverview(
     val budgetProgress = budgets.filter { it.isActive && it.deletedAt == null }.map { budget ->
         val winStart = if (budget.period == "custom" && budget.startDate != null) maxOf(budget.startDate, monthStart) else monthStart
         val winEnd = if (budget.period == "custom" && budget.endDate != null) minOf(budget.endDate, monthEnd) else monthEnd
-        val spend = livePersonal.filter {
-            it.direction == "out" && it.date in winStart..winEnd &&
+        // Audit C2: same formula as BudgetRepository — spend in USD via snapshots,
+        // converted into the budget currency (never raw amounts vs budget.amount).
+        val spendUsd = ledger.filter {
+            it.source == "personal" && it.deletedAt == null && it.transferPairId == null &&
+                it.direction == "out" && it.date in winStart..winEnd &&
                 (budget.categoryId == null || it.categoryId == budget.categoryId)
-        }.fold(0.0) { total, entry -> total + entry.amount }
+        }.sumOf { it.amount * it.fxRateToUsd }
+        val budgetRate = latestSnapshotRateToUsd(ledger, budget.currency)
+        val spend = if (budgetRate != null && budgetRate > 0.0) spendUsd / budgetRate else spendUsd
         val percent = if (budget.amount > 0) spend / budget.amount * 100 else 0.0
         ProgressItem(
             budget.id, budget.name, budget.currency, percent,
@@ -337,7 +380,9 @@ fun buildOverview(
                 name = bill.billNumber ?: "Bill",
                 dueDate = bill.billDate.orEmpty(),
                 amount = bill.billAmount ?: linked?.amount,
-                currency = bill.billAmount?.let { linked?.currency },
+                // Currency always comes from the linked entry (bills have no currency column),
+                // paired with whichever amount won above.
+                currency = linked?.currency,
             )
         }
 

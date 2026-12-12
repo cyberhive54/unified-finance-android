@@ -209,7 +209,7 @@ fun BillsScreen(
                 }
             }
             viewModel.openPrefilled(
-                amount = pendingBill.fields.amount.let { v -> if (v % 1.0 == 0.0) v.toLong().toString() else v.toString() },
+                amount = pendingBill.fields.amount?.let { v -> if (v % 1.0 == 0.0) v.toLong().toString() else v.toString() } ?: "",
                 date = pendingBill.fields.dateStr ?: pendingBill.row.capturedAt.take(10),
                 notes = pendingBill.fields.merchant.orEmpty(),
                 imageBytes = bytes,

@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -53,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -96,7 +98,7 @@ fun MunimSheet(
     onVoiceRequest: () -> Unit = {},
     pendingText: String? = null,
     onPendingTextConsumed: () -> Unit = {},
-    onOpenCapture: (com.ezfinance.app.ui.feature.capture.CaptureMode) -> Unit = {},
+    onOpenCapture: (com.ezfinance.app.ui.feature.capture.QuickAddIntent) -> Unit = {},
 ) {
     val context = LocalContext.current
     val viewModel: MunimViewModel = viewModel {
@@ -160,9 +162,21 @@ fun MunimSheet(
                 Icon(Icons.Filled.Close, contentDescription = "Close Munim")
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val connected = state.enabled && state.keyConfigured
+        Spacer(Modifier.height(2.dp))
+        // Stacked (device-verified fix): chip full-width row, subtitle below —
+        // side-by-side squeezed the subtitle into a word-per-line column.
+        val connected = state.enabled && state.keyConfigured
+        Box(
+            Modifier
+                .clip(Capsule())
+                .background(if (connected) colors.accentSoft else MaterialTheme.colorScheme.surfaceVariant)
+                .border(
+                    1.dp,
+                    if (connected) colors.accent else MaterialTheme.colorScheme.outlineVariant,
+                    Capsule(),
+                )
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+        ) {
             Text(
                 when {
                     !state.enabled -> "Munim is off"
@@ -172,28 +186,21 @@ fun MunimSheet(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = if (connected) colors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .clip(Capsule())
-                    .background(if (connected) colors.accentSoft else MaterialTheme.colorScheme.surfaceVariant)
-                    .border(
-                        1.dp,
-                        if (connected) colors.accent else MaterialTheme.colorScheme.outlineVariant,
-                        Capsule(),
-                    )
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
                 maxLines = 1,
-            )
-            Text(
-                when {
-                    !state.enabled -> "Enable it and add your own provider key in Settings."
-                    !state.keyConfigured -> "Chat needs a key — local capture below still works."
-                    else -> "Your provider receives the conversation and tool results. SMS/inbox text is never sent."
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
+                overflow = TextOverflow.Ellipsis,
             )
         }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            when {
+                !state.enabled -> "Enable it and add your own provider key in Settings."
+                !state.keyConfigured -> "Chat needs a key — local capture below still works."
+                else -> "Your provider receives the conversation and tool results. SMS/inbox text is never sent."
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth(),
+        )
         Spacer(Modifier.height(10.dp))
 
         if (!state.enabled || !state.keyConfigured) {
@@ -203,19 +210,19 @@ fun MunimSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassButton(
                     "Voice add",
-                    onClick = { onOpenCapture(com.ezfinance.app.ui.feature.capture.CaptureMode.SPEAK) },
+                    onClick = { onOpenCapture(com.ezfinance.app.ui.feature.capture.QuickAddIntent.VOICE) },
                     kind = GlassButtonKind.Secondary,
                     modifier = Modifier.weight(1f),
                 )
                 GlassButton(
                     "Scan",
-                    onClick = { onOpenCapture(com.ezfinance.app.ui.feature.capture.CaptureMode.SCAN) },
+                    onClick = { onOpenCapture(com.ezfinance.app.ui.feature.capture.QuickAddIntent.SCAN) },
                     kind = GlassButtonKind.Secondary,
                     modifier = Modifier.weight(1f),
                 )
                 GlassButton(
                     "New transaction",
-                    onClick = { onOpenCapture(com.ezfinance.app.ui.feature.capture.CaptureMode.TYPE) },
+                    onClick = { onOpenCapture(com.ezfinance.app.ui.feature.capture.QuickAddIntent.NONE) },
                     kind = GlassButtonKind.Secondary,
                     modifier = Modifier.weight(1f),
                 )
@@ -254,9 +261,9 @@ fun MunimSheet(
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(Capsule())
+                                .clip(RoundedCornerShape(18.dp))
                                 .background(colors.accentSoft)
-                                .border(1.dp, colors.accent, Capsule())
+                                .border(1.dp, colors.accent, RoundedCornerShape(18.dp))
                                 .padding(12.dp),
                         ) {
                             Text(
@@ -534,10 +541,11 @@ private fun UserBubble(line: ChatLine.User) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         Box(
             Modifier
+                .widthIn(max = 296.dp)
                 .fillMaxWidth(0.82f)
-                .clip(Capsule())
+                .clip(RoundedCornerShape(18.dp))
                 .background(colors.accentSoft)
-                .border(1.dp, colors.accent, Capsule())
+                .border(1.dp, colors.accent, RoundedCornerShape(18.dp))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             Column {
@@ -548,6 +556,7 @@ private fun UserBubble(line: ChatLine.User) {
                                 Image(
                                     bitmap = att.bitmap.asImageBitmap(),
                                     contentDescription = att.name,
+                                    contentScale = ContentScale.Crop,
                                     modifier = Modifier.size(width = 96.dp, height = 72.dp).clip(MaterialTheme.shapes.small),
                                 )
                             } else {
@@ -592,10 +601,11 @@ private fun AssistantBubble(line: ChatLine.Assistant) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
         Box(
             Modifier
+                .widthIn(max = 332.dp)
                 .fillMaxWidth(0.94f)
-                .clip(Capsule())
+                .clip(RoundedCornerShape(18.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, Capsule())
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             RichBody(line.text)
@@ -666,27 +676,30 @@ private fun RichBody(text: String) {
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                is RichBlock.Table -> Column(Modifier.horizontalScroll(rememberScrollState())) {
-                    Row {
+                is RichBlock.Table -> Column(Modifier.fillMaxWidth()) {
+                    // Cells share the bubble width (device-verified fix: the old
+                    // min-width + h-scroll table clipped mid-cell inside the bubble).
+                    val cols = block.headers.size.coerceAtLeast(1)
+                    Row(Modifier.fillMaxWidth()) {
                         block.headers.forEach { header ->
                             Text(
                                 inlineAnnotated(header),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.widthIn(min = 72.dp).padding(horizontal = 6.dp, vertical = 3.dp),
+                                modifier = Modifier.weight(1f).padding(horizontal = 5.dp, vertical = 3.dp),
                             )
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     block.rows.forEach { row ->
-                        Row {
-                            row.forEach { cell ->
+                        Row(Modifier.fillMaxWidth()) {
+                            (0 until cols).forEach { index ->
                                 Text(
-                                    inlineAnnotated(cell),
+                                    inlineAnnotated(row.getOrElse(index) { "" }),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.widthIn(min = 72.dp).padding(horizontal = 6.dp, vertical = 3.dp),
+                                    modifier = Modifier.weight(1f).padding(horizontal = 5.dp, vertical = 3.dp),
                                 )
                             }
                         }

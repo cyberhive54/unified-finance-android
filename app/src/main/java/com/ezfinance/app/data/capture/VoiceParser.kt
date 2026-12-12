@@ -100,7 +100,7 @@ fun levenshtein(a: String, b: String): Int {
     return prev[b.length]
 }
 
-private fun tokenize(transcript: String): List<String> =
+internal fun tokenize(transcript: String): List<String> =
     transcript.lowercase(Locale.US)
         .split(Regex("""[^a-z0-9.,]+"""))
         .map { it.trim('.', ',') }
@@ -217,6 +217,7 @@ private fun merchantFromVoice(tokens: List<String>, transcriptLower: String): St
 private fun tokenSet(tokens: List<String>): Set<String> = tokens.toSet()
 
 private fun voiceDate(transcriptLower: String, tokens: List<String>, today: LocalDate): String {
+    // Explicit "N tarikh" keeps the historical current-month clamp semantics.
     val tarikh = Regex("""(\d{1,2})\s*tarikh""").find(transcriptLower)
     if (tarikh != null) {
         val day = tarikh.groupValues[1].toIntOrNull()
@@ -227,9 +228,27 @@ private fun voiceDate(transcriptLower: String, tokens: List<String>, today: Loca
     }
     val isFuture = tokens.any { token -> futureStems.any { token.startsWith(it) } } || "tomorrow" in tokens
     return when {
+        "day after tomorrow" in transcriptLower || "parso" in tokens -> today.plusDays(2).toString()
+        "last week" in transcriptLower || "pichle hafte" in transcriptLower || "last hafte" in transcriptLower ->
+            today.minusDays(7).toString()
+        "last month" in transcriptLower || "pichle mahine" in transcriptLower ->
+            today.minusMonths(1).toString()
+        "yesterday" in tokens -> today.minusDays(1).toString()
         "kal" in tokens -> if (isFuture) today.plusDays(1).toString() else today.minusDays(1).toString()
         "tomorrow" in tokens -> today.plusDays(1).toString()
-        else -> today.toString()
+        else -> {
+            // Ordinal / day-of-month ("23rd", "15 ko"): most recent such day, never in the future.
+            val ordinal = Regex("""(\d{1,2})(?:st|nd|rd|th)\b""").find(transcriptLower)
+                ?: Regex("""(\d{1,2})\s*(?:ko|date)\b""").find(transcriptLower)
+            val day = ordinal?.groupValues?.get(1)?.toIntOrNull()
+            if (day != null) {
+                val clamped = day.coerceIn(1, 28)
+                val thisMonth = today.withDayOfMonth(clamped.coerceAtMost(today.lengthOfMonth()))
+                (if (clamped <= today.dayOfMonth) thisMonth else thisMonth.minusMonths(1)).toString()
+            } else {
+                today.toString()
+            }
+        }
     }
 }
 

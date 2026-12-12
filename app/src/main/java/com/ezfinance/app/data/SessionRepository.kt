@@ -111,7 +111,10 @@ fun mapAuthFailure(error: Throwable): AuthFailure = when (error) {
         else -> AuthFailure.UNKNOWN
     }
     is HttpRequestException -> AuthFailure.NETWORK
-    is IllegalArgumentException -> AuthFailure.INVALID_INPUT
+    is IllegalArgumentException -> when {
+        error.message?.contains("credentials missing", ignoreCase = true) == true -> AuthFailure.NOT_CONFIGURED
+        else -> AuthFailure.INVALID_INPUT
+    }
     is IllegalStateException -> when {
         error.message?.contains("credentials missing", ignoreCase = true) == true -> AuthFailure.NOT_CONFIGURED
         else -> AuthFailure.UNKNOWN

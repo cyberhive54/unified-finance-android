@@ -33,6 +33,8 @@ data class LedgerEntryInsert(
     val notes: String? = null,
     val source: String = "ledger",
     val frequency: String = "one_time",
+    @SerialName("account_id") val accountId: String? = null,
+    @SerialName("category_id") val categoryId: String? = null,
     val metadata: JsonObject = JsonObject(emptyMap()),
 )
 
@@ -46,6 +48,8 @@ data class LedgerEntryUpdate(
     val date: String,
     val description: String,
     val notes: String? = null,
+    @SerialName("account_id") val accountId: String? = null,
+    @SerialName("category_id") val categoryId: String? = null,
     @SerialName("updated_at") val updatedAt: String,
 )
 

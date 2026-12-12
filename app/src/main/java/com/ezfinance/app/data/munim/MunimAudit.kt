@@ -30,6 +30,11 @@ class MunimAuditRepository(
         SupabaseProvider.client.auth.currentUserOrNull()?.id ?: error("Sign in to use Munim")
     },
 ) {
+    /**
+     * Audit M11: returns false (and logs) when the insert fails — e.g. the
+     * ai_audit migration is absent — so callers can fail closed instead of
+     * letting Munim write actions with no evidence trail.
+     */
     suspend fun record(
         toolName: String,
         argsJson: String,
@@ -38,8 +43,8 @@ class MunimAuditRepository(
         actor: String,
         status: String,
         undoNote: String? = null,
-    ) {
-        runCatching {
+    ): Boolean {
+        return runCatching {
             val args = runCatching {
                 kotlinx.serialization.json.Json.parseToJsonElement(argsJson) as? JsonObject
             }.getOrNull() ?: JsonObject(emptyMap())
@@ -57,6 +62,8 @@ class MunimAuditRepository(
                     undoNote = undoNote,
                 ),
             )
-        }
+            true
+        }.onFailure { android.util.Log.w("MunimAudit", "audit insert failed", it) }
+            .getOrDefault(false)
     }
 }

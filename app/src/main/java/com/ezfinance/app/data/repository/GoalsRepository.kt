@@ -58,7 +58,7 @@ fun goalStatus(goal: GoalRow, today: String): DerivedGoalStatus = when {
     else -> DerivedGoalStatus.IN_PROGRESS
 }
 
-/** Logs are ordered newest-first; the earliest matching event is authoritative. */
+/** Logs are ordered newest-first; the first (newest) matching event is authoritative. */
 fun isPaused(goalId: String, logs: List<GoalLogRow>): Boolean {
     val event = logs.firstOrNull { it.goalId == goalId && (it.action == "paused" || it.action == "activated") }
     return event?.action == "paused"
@@ -171,6 +171,15 @@ interface GoalsDataSource {
     suspend fun insertGoal(row: GoalInsert): GoalRow
     suspend fun updateGoal(userId: String, id: String, row: GoalUpdate): GoalRow
     suspend fun updateCurrent(userId: String, id: String, row: GoalCurrentUpdate): GoalRow
+
+    /**
+     * Audit M6: compare-and-swap on current_amount so interleaved contributions
+     * (UI + Munim) cannot lose an update. Default (fakes) delegates unconditionally;
+     * the Supabase implementation filters on the expected value and returns null
+     * when a concurrent write won the race.
+     */
+    suspend fun updateCurrentCas(userId: String, id: String, expectedCurrent: Double, row: GoalCurrentUpdate): GoalRow? =
+        updateCurrent(userId, id, row)
     suspend fun updateStatus(userId: String, id: String, row: GoalStatusUpdate): GoalRow
     suspend fun softDelete(userId: String, id: String, row: GoalDeleteUpdate): GoalRow
     suspend fun insertLog(row: GoalLogInsert): GoalLogRow
@@ -180,24 +189,33 @@ interface GoalsDataSource {
 class SupabaseGoalsDataSource : GoalsDataSource {
     private val postgrest get() = SupabaseProvider.client.postgrest
 
-    override suspend fun listGoals(userId: String) = postgrest["goals"].select {
+    override suspend fun listGoals(userId: String) = fetchAllPages { from, to -> postgrest["goals"].select {
+
         filter { eq("user_id", userId) }
         order("created_at", Order.DESCENDING)
-    }.decodeList<GoalRow>()
+            range(from, to)
+        }.decodeList<GoalRow>() }
 
-    override suspend fun listLogs(userId: String) = postgrest["goal_logs"].select {
+    override suspend fun listLogs(userId: String) = fetchAllPages { from, to -> postgrest["goal_logs"].select {
+
         filter { eq("user_id", userId) }
         order("created_at", Order.DESCENDING)
-    }.decodeList<GoalLogRow>()
+            range(from, to)
+        }.decodeList<GoalLogRow>() }
 
-    override suspend fun listPriorities(userId: String) = postgrest["priorities"].select {
+    override suspend fun listPriorities(userId: String) = fetchAllPages { from, to -> postgrest["priorities"].select {
+
         filter { eq("user_id", userId) }
         order("rank", Order.ASCENDING)
-    }.decodeList<PriorityRow>()
+            range(from, to)
+        }.decodeList<PriorityRow>() }
 
-    override suspend fun listEntries(userId: String) = postgrest["ledger_entries"].select {
+    override suspend fun listEntries(userId: String) = fetchAllPages { from, to -> postgrest["ledger_entries"].select {
+
         filter { eq("user_id", userId) }
-    }.decodeList<GoalEntryRow>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<GoalEntryRow>() }
 
     override suspend fun insertGoal(row: GoalInsert) = postgrest["goals"]
         .insert(row) { select() }
@@ -214,6 +232,16 @@ class SupabaseGoalsDataSource : GoalsDataSource {
             filter { eq("id", id); eq("user_id", userId) }
             select()
         }.decodeSingle<GoalRow>()
+
+    override suspend fun updateCurrentCas(userId: String, id: String, expectedCurrent: Double, row: GoalCurrentUpdate): GoalRow? =
+        postgrest["goals"].update(row) {
+            filter {
+                eq("id", id)
+                eq("user_id", userId)
+                eq("current_amount", expectedCurrent)
+            }
+            select()
+        }.decodeList<GoalRow>().firstOrNull()
 
     override suspend fun updateStatus(userId: String, id: String, row: GoalStatusUpdate) = postgrest["goals"]
         .update(row) {
@@ -335,12 +363,21 @@ class GoalsRepository(
         RepoCache.invalidateAll()
         validateContribution(amount)?.let { error(it) }
         val userId = userIdProvider()
-        val goal = source.listGoals(userId).firstOrNull { it.id == id && it.deletedAt == null }
-            ?: error("Goal not found")
-        val previous = max(0.0, goal.currentAmount)
+        // Audit M6: CAS loop — re-read and retry when a concurrent write lands first.
+        var previous = 0.0
+        var current = 0.0
+        var updated: GoalRow? = null
+        var attempt = 0
+        while (updated == null) {
+            val goal = source.listGoals(userId).firstOrNull { it.id == id && it.deletedAt == null }
+                ?: error("Goal not found")
+            previous = max(0.0, goal.currentAmount)
+            val signedAttempt = if (mode == "deduct") -amount else amount
+            current = max(0.0, previous + signedAttempt)
+            updated = source.updateCurrentCas(userId, id, goal.currentAmount, GoalCurrentUpdate(current, nowProvider()))
+            if (updated == null && ++attempt >= 3) error("Goal changed while saving — try again")
+        }
         val signed = if (mode == "deduct") -amount else amount
-        val current = max(0.0, previous + signed)
-        val updated = source.updateCurrent(userId, id, GoalCurrentUpdate(current, nowProvider()))
         val metadata = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
         metadata["previous_amount"] = JsonPrimitive(previous)
         metadata["new_amount"] = JsonPrimitive(current)
@@ -392,15 +429,20 @@ class GoalsRepository(
         source.listEntries(userIdProvider()).filter { entry -> goalAllocationsFrom(entry).any { it.goalId == goalId } }
     }
 
-    /** Soft delete also unlinks canonical goalAllocations from affected ledger entries. */
+    /**
+     * Soft delete also unlinks canonical goalAllocations from affected ledger entries.
+     * Audit H3: the goal is tombstoned FIRST, then entries unlink one by one — a
+     * mid-loop failure can no longer leave a half-unlinked live goal (entries may
+     * keep a stale allocation pointing at a deleted goal; true atomicity needs an RPC).
+     */
     suspend fun softDelete(id: String): Result<Unit> = runCatching {
         RepoCache.invalidateAll()
         val userId = userIdProvider()
         val linked = source.listEntries(userId).filter { goalAllocationsFrom(it).any { allocation -> allocation.goalId == id } }
+        source.softDelete(userId, id, GoalDeleteUpdate(nowProvider(), nowProvider()))
         for (entry in linked) {
             source.updateEntryMetadata(userId, entry.id, EntryMetadataUpdate(unlinkAllocation(entry.metadata, id)))
         }
-        source.softDelete(userId, id, GoalDeleteUpdate(nowProvider(), nowProvider()))
         source.insertLog(
             GoalLogInsert(
                 goalId = id,

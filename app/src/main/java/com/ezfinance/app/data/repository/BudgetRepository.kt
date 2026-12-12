@@ -1,6 +1,8 @@
 package com.ezfinance.app.data.repository
+import io.github.jan.supabase.postgrest.query.Order
 
 import com.ezfinance.app.data.SupabaseProvider
+import com.ezfinance.app.data.model.BudgetDeactivateUpdate
 import com.ezfinance.app.data.model.BudgetInsert
 import com.ezfinance.app.data.model.BudgetLifecycleUpdate
 import com.ezfinance.app.data.model.BudgetLogInsert
@@ -8,6 +10,7 @@ import com.ezfinance.app.data.model.BudgetLogRow
 import com.ezfinance.app.data.model.BudgetRecurringUpdate
 import com.ezfinance.app.data.model.BudgetRow
 import com.ezfinance.app.data.model.BudgetUpdate
+import com.ezfinance.app.data.model.ExchangeRateRow
 import com.ezfinance.app.data.model.TransactionRow
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
@@ -105,12 +108,27 @@ fun nextPeriodRange(budget: BudgetRow, today: String): DateSpan {
     }
 }
 
-/** Spend is Σ(personal live out entries in period) × the stored USD snapshot. */
-fun budgetSpent(budget: BudgetRow, entries: List<TransactionRow>, today: String = LocalDate.now().toString()): Double {
+/** Latest stored fxRateToUsd snapshot among entries already in [currency] (audit C2 fallback). */
+fun latestSnapshotRateToUsd(entries: List<TransactionRow>, currency: String): Double? =
+    entries.filter { it.currency == currency && it.fxRateToUsd > 0.0 }
+        .maxByOrNull { it.date }?.fxRateToUsd
+
+/**
+ * Spend is Σ(personal live out entries in period) × the stored USD snapshot,
+ * converted into the budget's own currency when [budgetRateToUsd] is supplied
+ * (audit C2: USD spend must never be compared against a non-USD budget amount).
+ * With a null rate the historical USD-denominated total is returned.
+ */
+fun budgetSpent(
+    budget: BudgetRow,
+    entries: List<TransactionRow>,
+    today: String = LocalDate.now().toString(),
+    budgetRateToUsd: Double? = null,
+): Double {
     val range = periodRange(budget.period, today)
     val start = budget.startDate ?: range.start
     val end = budget.endDate ?: range.end
-    return entries.filter {
+    val spentUsd = entries.filter {
         it.source == "personal" &&
             it.deletedAt == null &&
             it.transferPairId == null &&
@@ -118,6 +136,7 @@ fun budgetSpent(budget: BudgetRow, entries: List<TransactionRow>, today: String 
             it.date in start..end &&
             (budget.categoryId == null || it.categoryId == budget.categoryId)
     }.sumOf { it.amount * it.fxRateToUsd }
+    return if (budgetRateToUsd != null && budgetRateToUsd > 0.0) spentUsd / budgetRateToUsd else spentUsd
 }
 
 fun buildBudgetItem(budget: BudgetRow, spent: Double): BudgetItem = BudgetItem(
@@ -132,9 +151,18 @@ fun buildBudgetSnapshot(
     logs: List<BudgetLogRow>,
     entries: List<TransactionRow>,
     today: String,
+    budgetRatesToUsd: Map<String, Double> = emptyMap(),
 ): BudgetSnapshot {
     val live = budgets.filter { it.deletedAt == null }
-    fun item(budget: BudgetRow) = buildBudgetItem(budget, budgetSpent(budget, entries, today))
+    fun item(budget: BudgetRow) = buildBudgetItem(
+        budget,
+        budgetSpent(
+            budget,
+            entries,
+            today,
+            budgetRatesToUsd[budget.currency] ?: latestSnapshotRateToUsd(entries, budget.currency),
+        ),
+    )
     val active = live.filter { it.isActive }.map(::item)
     return BudgetSnapshot(
         active = active,
@@ -187,9 +215,11 @@ interface BudgetDataSource {
     suspend fun listBudgets(userId: String): List<BudgetRow>
     suspend fun listLogs(userId: String): List<BudgetLogRow>
     suspend fun listPersonalEntries(userId: String): List<TransactionRow>
+    suspend fun listRates(userId: String, currency: String, date: String): List<ExchangeRateRow> = emptyList()
     suspend fun insertBudget(row: BudgetInsert): BudgetRow
     suspend fun updateBudget(userId: String, id: String, row: BudgetUpdate): BudgetRow
     suspend fun softDelete(userId: String, id: String, row: BudgetLifecycleUpdate): BudgetRow
+    suspend fun deactivate(userId: String, id: String, row: BudgetDeactivateUpdate): BudgetRow
     suspend fun setRecurring(userId: String, id: String, row: BudgetRecurringUpdate): BudgetRow
     suspend fun insertLog(row: BudgetLogInsert): BudgetLogRow
 }
@@ -197,22 +227,32 @@ interface BudgetDataSource {
 class SupabaseBudgetDataSource : BudgetDataSource {
     private val postgrest get() = SupabaseProvider.client.postgrest
 
-    override suspend fun listBudgets(userId: String) = postgrest["budgets"].select {
+    override suspend fun listBudgets(userId: String) = fetchAllPages { from, to -> postgrest["budgets"].select {
+
         filter { eq("user_id", userId) }
         order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-    }.decodeList<BudgetRow>()
+            range(from, to)
+        }.decodeList<BudgetRow>() }
 
-    override suspend fun listLogs(userId: String) = postgrest["budget_logs"].select {
+    override suspend fun listLogs(userId: String) = fetchAllPages { from, to -> postgrest["budget_logs"].select {
+
         filter { eq("user_id", userId) }
         order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-    }.decodeList<BudgetLogRow>()
+            range(from, to)
+        }.decodeList<BudgetLogRow>() }
 
-    override suspend fun listPersonalEntries(userId: String) = postgrest["ledger_entries"].select {
+    override suspend fun listPersonalEntries(userId: String) = fetchAllPages { from, to -> postgrest["ledger_entries"].select {
+
         filter {
             eq("user_id", userId)
             eq("source", "personal")
         }
-    }.decodeList<TransactionRow>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<TransactionRow>() }
+
+    override suspend fun listRates(userId: String, currency: String, date: String) =
+        fetchRateRows(postgrest, userId, currency, date)
 
     override suspend fun insertBudget(row: BudgetInsert) = postgrest["budgets"]
         .insert(row) { select() }
@@ -228,6 +268,15 @@ class SupabaseBudgetDataSource : BudgetDataSource {
         }.decodeSingle<BudgetRow>()
 
     override suspend fun softDelete(userId: String, id: String, row: BudgetLifecycleUpdate) = postgrest["budgets"]
+        .update(row) {
+            filter {
+                eq("id", id)
+                eq("user_id", userId)
+            }
+            select()
+        }.decodeSingle<BudgetRow>()
+
+    override suspend fun deactivate(userId: String, id: String, row: BudgetDeactivateUpdate) = postgrest["budgets"]
         .update(row) {
             filter {
                 eq("id", id)
@@ -267,8 +316,22 @@ class BudgetRepository(
 
     private suspend fun loadUncached(): Result<BudgetSnapshot> = runCatching {
         val id = userIdProvider()
-        buildBudgetSnapshot(source.listBudgets(id), source.listLogs(id), source.listPersonalEntries(id), todayProvider())
+        val budgets = source.listBudgets(id)
+        val entries = source.listPersonalEntries(id)
+        val today = todayProvider()
+        val rates = budgets.map { it.currency }.distinct()
+            .filter { it != "USD" }
+            .associateWith { ccy ->
+                pickRate(source.listRates(id, ccy, today), ccy)
+                    ?: latestSnapshotRateToUsd(entries, ccy)
+                    ?: 1.0
+            }
+        buildBudgetSnapshot(budgets, source.listLogs(id), entries, today, rates)
     }
+
+    private suspend fun budgetRateToUsd(userId: String, currency: String, date: String, entries: List<TransactionRow>): Double? =
+        pickRate(source.listRates(userId, currency, date), currency)
+            ?: latestSnapshotRateToUsd(entries, currency)
 
     suspend fun create(input: BudgetInput): Result<BudgetItem> = runCatching {
         RepoCache.invalidateAll()
@@ -334,7 +397,9 @@ class BudgetRepository(
                 metadata = JsonObject(emptyMap()),
             ),
         )
-        buildBudgetItem(row, budgetSpent(row, source.listPersonalEntries(userId), todayProvider()))
+        val entries = source.listPersonalEntries(userId)
+        val rate = budgetRateToUsd(userId, row.currency, todayProvider(), entries)
+        buildBudgetItem(row, budgetSpent(row, entries, todayProvider(), rate))
     }
 
     suspend fun softDelete(id: String): Result<Unit> = runCatching {
@@ -349,16 +414,19 @@ class BudgetRepository(
     suspend fun rolloverPreview(id: String, rollover: Double): Result<RolloverPreview> = runCatching {
         val userId = userIdProvider()
         val budget = source.findBudget(userId, id)
-        val spent = budgetSpent(budget, source.entries(userId), todayProvider())
+        val entries = source.entries(userId)
+        val rate = budgetRateToUsd(userId, budget.currency, todayProvider(), entries)
+        val spent = budgetSpent(budget, entries, todayProvider(), rate)
         rolloverPreview(budget, spent, rollover, nextPeriodRange(budget, todayProvider()))
     }
 
     suspend fun rollover(id: String, rollover: Double): Result<BudgetItem> = runCatching {
+        RepoCache.invalidateAll()
         val userId = userIdProvider()
         val budget = source.findBudget(userId, id)
         val entries = source.entries(userId)
         val today = todayProvider()
-        val spent = budgetSpent(budget, entries, today)
+        val spent = budgetSpent(budget, entries, today, budgetRateToUsd(userId, budget.currency, today, entries))
         val preview = rolloverPreview(budget, spent, rollover, nextPeriodRange(budget, today))
         val created = source.insertBudget(
             BudgetInsert(
@@ -378,6 +446,9 @@ class BudgetRepository(
             ),
         )
         source.setRecurring(userId, id, BudgetRecurringUpdate(recurring = false, updatedAt = nowProvider()))
+        // Audit H5: the rolled-over source budget leaves the active list (it stays
+        // visible in History via is_active=false, not as a duplicate active card).
+        source.deactivate(userId, id, BudgetDeactivateUpdate(updatedAt = nowProvider()))
         source.insertLog(
             BudgetLogInsert(
                 budgetId = id,

@@ -56,6 +56,7 @@ private fun entry(
     deletedAt: String? = null,
     source: String = "personal",
     transferPairId: String? = null,
+    currency: String = "USD",
 ) = TransactionRow(
     id = id,
     userId = "user-1",
@@ -63,7 +64,7 @@ private fun entry(
     direction = direction,
     source = source,
     categoryId = categoryId,
-    currency = "USD",
+    currency = currency,
     fxRateToUsd = fxRateToUsd,
     date = date,
     deletedAt = deletedAt,
@@ -119,6 +120,12 @@ private class FakeBudgetSource(
     override suspend fun softDelete(userId: String, id: String, row: BudgetLifecycleUpdate): BudgetRow {
         val index = budgets.indexOfFirst { it.id == id }.also { check(it >= 0) }
         budgets[index] = budgets[index].copy(deletedAt = row.deletedAt, isActive = row.isActive)
+        return budgets[index]
+    }
+
+    override suspend fun deactivate(userId: String, id: String, row: com.ezfinance.app.data.model.BudgetDeactivateUpdate): BudgetRow {
+        val index = budgets.indexOfFirst { it.id == id }.also { check(it >= 0) }
+        budgets[index] = budgets[index].copy(isActive = row.isActive)
         return budgets[index]
     }
 
@@ -191,6 +198,23 @@ class BudgetRepositoryTest {
         )
         assertEquals(43.0, budgetSpent(budget(startDate = "2026-11-01", endDate = "2026-11-30"), rows), 1e-9)
         assertEquals(3.0, budgetSpent(budget(startDate = "2026-11-01", endDate = "2026-11-30", categoryId = "other"), rows), 1e-9)
+    }
+
+    @Test
+    fun `spend converts USD total into the budget currency (audit C2)`() {
+        // INR 10,000 budget; INR entries carry fxRateToUsd 0.012 snapshots.
+        val rows = listOf(
+            entry("e1", 5000.0, fxRateToUsd = 0.012, currency = "INR"),
+            entry("e2", 2500.0, fxRateToUsd = 0.012, currency = "INR"),
+        )
+        val inrBudget = budget(startDate = "2026-11-01", endDate = "2026-11-30")
+        // USD spend is 90.0; converted at the budget-currency rate it is 7,500 INR.
+        assertEquals(7500.0, budgetSpent(inrBudget, rows, TODAY, budgetRateToUsd = 0.012), 1e-9)
+        val item = buildBudgetItem(inrBudget.copy(amount = 10000.0), 7500.0)
+        assertEquals(2500.0, item.remaining, 1e-9)
+        assertEquals(75.0, item.percent, 1e-9)
+        // Snapshot fallback derivation matches the entries' own currency rate.
+        assertEquals(0.012, latestSnapshotRateToUsd(rows, "INR")!!, 1e-12)
     }
 
     @Test

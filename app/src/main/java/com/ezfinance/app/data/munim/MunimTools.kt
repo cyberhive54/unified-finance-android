@@ -155,6 +155,7 @@ class MunimToolRegistry(
         MunimToolDef("monthly_summary", "This month income, expenses, net, owed/owe KPIs.", schema()),
         MunimToolDef("list_contacts", "Search contacts by name.", schema("query" to "string")),
         MunimToolDef("add_transaction", "Add a transaction. Requires description, amount, direction (in/out), accountId. Optional date (YYYY-MM-DD), categoryId.", schema("description" to "string", "amount" to "number", "direction" to "string", "accountId" to "string", "date" to "string")),
+        MunimToolDef("transfer_money", "Transfer money between two of the user's own accounts as one paired transaction. Requires amount, fromAccountId, toAccountId. Optional description, date.", schema("amount" to "number", "fromAccountId" to "string", "toAccountId" to "string", "description" to "string", "date" to "string", "notes" to "string")),
         MunimToolDef("add_ledger_entry", "Add ledger entry: amount, direction (in=You Gave, out=You Got), optional contactId, description, date.", schema("amount" to "number", "direction" to "string", "contactId" to "string", "description" to "string", "date" to "string")),
         MunimToolDef("create_budget", "Create a budget: name, amount, currency, period (weekly/monthly/yearly/custom).", schema("name" to "string", "amount" to "number", "currency" to "string", "period" to "string")),
         MunimToolDef("create_goal", "Create a goal: name, targetAmount, currency, optional endDate.", schema("name" to "string", "targetAmount" to "number", "currency" to "string", "endDate" to "string")),
@@ -182,6 +183,7 @@ class MunimToolRegistry(
         "monthly_summary" to ToolKind.READ,
         "list_contacts" to ToolKind.READ,
         "add_transaction" to ToolKind.CREATE,
+        "transfer_money" to ToolKind.CREATE,
         "add_ledger_entry" to ToolKind.CREATE,
         "create_budget" to ToolKind.CREATE,
         "create_goal" to ToolKind.CREATE,
@@ -488,6 +490,29 @@ class MunimToolRegistry(
             ))
         }
         "add_group_expense" -> confirmGroupExpense(args)
+        "transfer_money" -> {
+            val amount = args.num("amount") ?: return ToolOutcome.Error("amount is required")
+            val fromId = args.str("fromAccountId") ?: return ToolOutcome.Error("fromAccountId is required — use account_balances to find accounts")
+            val toId = args.str("toAccountId") ?: return ToolOutcome.Error("toAccountId is required — use account_balances to find accounts")
+            if (fromId == toId) return ToolOutcome.Error("fromAccountId and toAccountId must differ")
+            val date = args.str("date") ?: LocalDate.now().toString()
+            val description = args.str("description") ?: "Transfer"
+            ToolOutcome.Confirm(PendingMunimAction(
+                toolName = name, title = "Transfer money",
+                diffLines = listOf("Transfer $amount: $fromId → $toId · $date"),
+                beforeText = "No transfer recorded yet",
+                execute = {
+                    val ids = transactions.createTransfer(
+                        com.ezfinance.app.data.repository.TransferInput(amount, fromId, toId, date, description, args.str("notes")),
+                    ).getOrThrow()
+                    ToolAuto(
+                        resultText = jsonText { put("id", ids.first()); put("pairId", ids.last()); put("amount", amount) },
+                        undo = UndoAction("delete_transfer", ids.joinToString(",")),
+                        resultId = ids.first(),
+                    )
+                },
+            ))
+        }
         "add_bill" -> ToolOutcome.Error(
             "Bills need a photo. Ask the user to add the bill from the Ledger → Bills screen instead.",
         )
@@ -698,9 +723,13 @@ class MunimToolRegistry(
             date = LocalDate.now().toString(),
             memberIds = members,
             payerUserId = payer,
+            categoryId = args.str("categoryId"),
         ).getOrThrow()
         return ToolAuto(
-            resultText = jsonText { put("id", expenseId); put("title", title); put("amount", amount); put("splitWith", members.size) },
+            resultText = jsonText {
+                put("id", expenseId); put("title", title); put("amount", amount); put("splitWith", members.size)
+                args.str("categoryId")?.let { put("categoryId", it) }
+            },
             undo = UndoAction("delete_group_expense", expenseId),
             resultId = expenseId,
         )
@@ -710,6 +739,10 @@ class MunimToolRegistry(
     suspend fun undo(action: UndoAction): Result<String> = runCatching {
         when (action.kind) {
             "delete_transaction" -> { transactions.softDelete(action.targetId).getOrThrow(); "Transaction deleted (undo)." }
+            "delete_transfer" -> {
+                action.targetId.split(",").filter { it.isNotBlank() }.forEach { transactions.softDelete(it).getOrThrow() }
+                "Transfer deleted (undo)."
+            }
             "restore_transaction" -> { transactions.restore(action.targetId).getOrThrow(); "Transaction restored." }
             "restore_transactions" -> {
                 action.targetId.split(",").forEach { transactions.restore(it).getOrThrow() }

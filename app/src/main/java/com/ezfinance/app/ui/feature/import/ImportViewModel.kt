@@ -46,6 +46,8 @@ data class ImportScreenState(
     val importSkipped: Int = 0,
     val importCreated: Int? = null,
     val today: String = LocalDate.now().toString(),
+    /** Audit M4: wizard date-order choice (false = DD/MM, true = MM/DD). */
+    val monthFirstDates: Boolean = false,
 )
 
 /** One wizard for both enabled sources; groups is disabled and never imported. */
@@ -90,6 +92,9 @@ class ImportViewModel(
     fun onMapping(field: String, column: Int) = _uiState.update {
         it.copy(mapping = it.mapping + (field to column))
     }
+
+    /** Audit M4: explicit DD/MM vs MM/DD choice for ambiguous numeric dates. */
+    fun onDateOrder(monthFirst: Boolean) = _uiState.update { it.copy(monthFirstDates = monthFirst) }
 
     fun nextStep() {
         val state = _uiState.value
@@ -169,7 +174,7 @@ class ImportViewModel(
     private fun candidates(state: ImportScreenState, csv: CsvData): List<ImportCandidate> {
         val mapping = state.mapping
         return csv.rows.filterIndexed { index, _ -> index in state.selected }.mapNotNull { row ->
-            val date = mapping["date"]?.let { row[csv.headers[it]] }?.let { normalizeDate(it, state.today) } ?: return@mapNotNull null
+            val date = mapping["date"]?.let { row[csv.headers[it]] }?.let { normalizeDate(it, state.today, state.monthFirstDates) } ?: return@mapNotNull null
             val amount = mapping["amount"]?.let { row[csv.headers[it]] }?.let { parseAmount(it) } ?: return@mapNotNull null
             val description = mapping["description"]?.let { row[csv.headers[it]] }.orEmpty()
             val type = mapping["type"]?.let { row[csv.headers[it]] }?.let { normalizeType(it) } ?: "expense"
@@ -209,7 +214,7 @@ class ImportViewModel(
             val got = mappingAmount(state, csv, row, "you_got")
             LedgerCandidate(state.accountId, gave, got, date, mappingText(state, csv, row, "description"))
         }
-        val plans: List<LedgerPlanRow> = buildLedgerPlan(rows, contacts, state.today)
+        val plans: List<LedgerPlanRow> = buildLedgerPlan(rows, contacts, state.today, state.monthFirstDates)
         _uiState.update { it.copy(importTotal = plans.size, importSkipped = state.selected.size - plans.size) }
         var created = 0
         rows.zip(plans).forEach { (row, plan) ->
@@ -231,7 +236,7 @@ class ImportViewModel(
 
     private fun mappingDate(state: ImportScreenState, csv: CsvData, row: Map<String, String>): String? {
         val key = csv.headers.getOrNull(state.mapping["date"] ?: -1) ?: return null
-        return row[key]?.let { normalizeDate(it, state.today) }
+        return row[key]?.let { normalizeDate(it, state.today, state.monthFirstDates) }
     }
 
     private fun mappingAmount(state: ImportScreenState, csv: CsvData, row: Map<String, String>, field: String): Double {

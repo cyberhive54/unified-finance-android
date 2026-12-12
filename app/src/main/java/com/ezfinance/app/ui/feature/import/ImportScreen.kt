@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import android.provider.OpenableColumns
 import java.io.InputStream
 import com.ezfinance.app.ui.common.EZButton
+import com.ezfinance.app.ui.common.EZPillRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
@@ -135,6 +136,14 @@ private fun UploadStep(viewModel: ImportViewModel) {
 private fun MappingStep(state: ImportScreenState, viewModel: ImportViewModel) {
     val fields = if (state.source == "ledger") LEDGER_FIELDS else PERSONAL_FIELDS
     val headers = state.csv?.headers.orEmpty()
+    Text("Date order", style = MaterialTheme.typography.titleSmall)
+    EZPillRow(
+        options = listOf(false, true),
+        selected = state.monthFirstDates,
+        onSelect = viewModel::onDateOrder,
+        label = { monthFirst -> if (monthFirst) "MM/DD" else "DD/MM" },
+    )
+    Spacer(Modifier.height(8.dp))
     fields.forEach { field ->
         var expanded by remember { mutableStateOf(false) }
         val current = state.mapping[field]

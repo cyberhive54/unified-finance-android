@@ -80,7 +80,14 @@ android {
             signingConfig = signingConfigs.getByName("fixed")
         }
         release {
-            isMinifyEnabled = false
+            // Audit M9: shrink + obfuscate release builds (serialization keep rules
+            // in proguard-rules.pro). Debug remains unshrunk for fast iteration.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = signingConfigs.getByName("fixed")
         }
     }

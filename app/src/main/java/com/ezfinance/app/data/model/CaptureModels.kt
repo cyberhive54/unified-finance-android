@@ -51,15 +51,23 @@ data class CapturedParsedUpdate(
     val confidence: String,
 )
 
-/** Parsed fields carried inside the `parsed` jsonb column. */
+/** Parsed fields carried inside the `parsed` jsonb column. Null amount = amount-missing state. */
 data class CapturedFields(
-    val amount: Double = 0.0,
+    val amount: Double? = null,
     val direction: String = "",
     val merchant: String? = null,
     val accountLast4: String? = null,
     val currency: String = "INR",
     val ref: String? = null,
     val categoryHint: String? = null,
+    /** Balance stated in the source message (audit refinement: stored for corroboration). */
+    val balanceAfter: Double? = null,
+    /** Repository-resolved account suggestion (learned link or last-4 match); null = unresolved. */
+    val suggestedAccountId: String? = null,
+    /** Repository-resolved strong contact match for Ledger routing suggestions. */
+    val suggestedContactId: String? = null,
+    /** Capture sources merged into this item (sms_live, notification, scan…). */
+    val sources: List<String> = emptyList(),
     /** OCR-extracted transaction date (yyyy-MM-dd) for scan items; null = captured date. */
     val dateStr: String? = null,
     /** Local cache paths for scan thumbnails/originals (device-local, not synced). */
@@ -68,7 +76,7 @@ data class CapturedFields(
 )
 
 fun CapturedFields.toJson(): JsonObject = buildJsonObject {
-    put("amount", amount)
+    amount?.let { put("amount", it) }
     put("direction", direction)
     merchant?.let { put("merchant", it) }
     accountLast4?.let { put("accountLast4", it) }
@@ -78,10 +86,16 @@ fun CapturedFields.toJson(): JsonObject = buildJsonObject {
     dateStr?.let { put("dateStr", it) }
     thumbPath?.let { put("thumbPath", it) }
     originalPath?.let { put("originalPath", it) }
+    balanceAfter?.let { put("balanceAfter", it) }
+    suggestedAccountId?.let { put("suggestedAccountId", it) }
+    suggestedContactId?.let { put("suggestedContactId", it) }
+    if (sources.isNotEmpty()) {
+        put("sources", kotlinx.serialization.json.JsonArray(sources.map { JsonPrimitive(it) }))
+    }
 }
 
 fun fieldsFromJson(json: JsonObject): CapturedFields = CapturedFields(
-    amount = (json["amount"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
+    amount = (json["amount"] as? JsonPrimitive)?.doubleOrNull,
     direction = (json["direction"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
     merchant = (json["merchant"] as? JsonPrimitive)?.contentOrNull,
     accountLast4 = (json["accountLast4"] as? JsonPrimitive)?.contentOrNull,
@@ -91,4 +105,11 @@ fun fieldsFromJson(json: JsonObject): CapturedFields = CapturedFields(
     dateStr = (json["dateStr"] as? JsonPrimitive)?.contentOrNull,
     thumbPath = (json["thumbPath"] as? JsonPrimitive)?.contentOrNull,
     originalPath = (json["originalPath"] as? JsonPrimitive)?.contentOrNull,
+    balanceAfter = (json["balanceAfter"] as? JsonPrimitive)?.doubleOrNull,
+    suggestedAccountId = (json["suggestedAccountId"] as? JsonPrimitive)?.contentOrNull,
+    suggestedContactId = (json["suggestedContactId"] as? JsonPrimitive)?.contentOrNull,
+    sources = (json["sources"] as? kotlinx.serialization.json.JsonArray)
+        ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        ?.filter { it.isNotBlank() }
+        .orEmpty(),
 )

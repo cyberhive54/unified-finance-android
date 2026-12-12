@@ -31,7 +31,10 @@ class SmsReceiver : BroadcastReceiver() {
                                     source = "sms_live",
                                     sender = message.displayOriginatingAddress.orEmpty(),
                                     body = body,
-                                    timestampEpochMs = System.currentTimeMillis(),
+                                    // Audit M13: SMS-native timestamp (delivery delays are
+                                    // common); receive time only as fallback.
+                                    timestampEpochMs = message.timestampMillis.takeIf { it > 0 }
+                                        ?: System.currentTimeMillis(),
                                 ),
                             )
                         }

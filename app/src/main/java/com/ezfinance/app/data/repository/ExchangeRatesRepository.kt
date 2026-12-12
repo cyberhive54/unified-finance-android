@@ -52,20 +52,19 @@ class SupabaseExchangeDataSource : ExchangeDataSource {
     private val postgrest get() = SupabaseProvider.client.postgrest
 
     override suspend fun listRates(userId: String): List<ExchangeRateRow> =
-        postgrest["exchange_rates"].select {
+        fetchAllPages { from, to -> postgrest["exchange_rates"].select {
             filter { eq("user_id", userId) }
             order("as_of", Order.DESCENDING)
-            limit(50)
-        }.decodeList<ExchangeRateRow>()
+            range(from, to)
+        }.decodeList<ExchangeRateRow>() }
 
     override suspend fun insertRate(row: ExchangeRateInsert): ExchangeRateRow =
         postgrest["exchange_rates"].insert(row) { select() }.decodeSingle<ExchangeRateRow>()
 
     override suspend fun upsertRates(userId: String, rows: List<ExchangeRateInsert>) {
-        for (row in rows) {
-            postgrest["exchange_rates"].upsert(row) {
-                onConflict = "user_id,from_currency,to_currency,as_of"
-            }
+        // Audit H3/H5-adjacent: single upsert call for the whole batch, not one per row.
+        postgrest["exchange_rates"].upsert(rows) {
+            onConflict = "user_id,from_currency,to_currency,as_of"
         }
     }
 }
@@ -76,16 +75,25 @@ interface FrankfurterSource {
 }
 
 class HttpFrankfurterSource : FrankfurterSource {
-    override suspend fun fetchLatest(from: String, to: List<String>): Result<FrankfurterSnapshot> = runCatching {
-        val codes = to.joinToString(",")
-        val connection = URL("https://api.frankfurter.app/latest?from=$from&to=$codes")
-            .openConnection() as HttpURLConnection
-        connection.requestMethod = "GET"
-        val code = connection.responseCode
-        val body = readBounded(if (code in 200..299) connection.inputStream else connection.errorStream)
-        check(code in 200..299) { "Frankfurter returned HTTP $code" }
-        parseFrankfurter(body)
-    }
+    override suspend fun fetchLatest(from: String, to: List<String>): Result<FrankfurterSnapshot> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val codes = to.joinToString(",")
+                val connection = URL("https://api.frankfurter.app/latest?from=$from&to=$codes")
+                    .openConnection() as HttpURLConnection
+                try {
+                    connection.requestMethod = "GET"
+                    connection.connectTimeout = 15_000
+                    connection.readTimeout = 60_000
+                    val code = connection.responseCode
+                    val body = readBounded(if (code in 200..299) connection.inputStream else connection.errorStream)
+                    check(code in 200..299) { "Frankfurter returned HTTP $code" }
+                    parseFrankfurter(body)
+                } finally {
+                    connection.disconnect()
+                }
+            }
+        }
 }
 
 class ExchangeRatesRepository(

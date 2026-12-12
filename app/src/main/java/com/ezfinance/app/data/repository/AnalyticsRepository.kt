@@ -281,12 +281,13 @@ fun buildCompactAnalytics(
     var oweUsd = 0.0
     val domainLedger = validLedger.filter { it.date <= monthEnd }.map { it.toLedgerEntry() }
     for (contactId in domainLedger.mapNotNull { it.contactId }.distinct()) {
-        val rows = domainLedger.filter { it.contactId == contactId }
-        val currency = rows.firstOrNull()?.currency ?: continue
-        val net = BalanceEngine.computeContactBalance(rows, contactId)
-        if (kotlin.math.abs(net) < 0.01) continue
-        val converted = usdOf(kotlin.math.abs(net), currency, null) ?: continue
-        if (net > 0) owedUsd += converted else oweUsd += converted
+        // Audit H4: net per currency before USD conversion, never blended.
+        for ((currency, rows) in domainLedger.filter { it.contactId == contactId }.groupBy { it.currency }) {
+            val net = BalanceEngine.computeContactBalance(rows, contactId)
+            if (kotlin.math.abs(net) < 0.01) continue
+            val converted = usdOf(kotlin.math.abs(net), currency, null) ?: continue
+            if (net > 0) owedUsd += converted else oweUsd += converted
+        }
     }
 
     val monthExpenseIds = expenses.filter { it.deletedAt == null && it.date in monthStart..monthEnd }.map { it.id }.toSet()
@@ -346,57 +347,73 @@ interface AnalyticsDataSource {
 class SupabaseAnalyticsDataSource : AnalyticsDataSource {
     private val postgrest get() = SupabaseProvider.client.postgrest
 
-    override suspend fun listEntries(userId: String) = postgrest["ledger_entries"].select {
+    override suspend fun listEntries(userId: String) = fetchAllPages { from, to -> postgrest["ledger_entries"].select {
         filter {
             eq("user_id", userId)
             eq("source", "personal")
         }
         order("date", Order.DESCENDING)
-        limit(1000)
-    }.decodeList<TransactionRow>()
+        range(from, to)
+    }.decodeList<TransactionRow>() }
 
-    override suspend fun listCategories(userId: String) = postgrest["categories"].select {
+    override suspend fun listCategories(userId: String) = fetchAllPages { from, to -> postgrest["categories"].select {
+
         filter { eq("user_id", userId) }
         order("name", Order.ASCENDING)
-    }.decodeList<CategoryRow>()
+            range(from, to)
+        }.decodeList<CategoryRow>() }
 
-    override suspend fun listAccounts(userId: String) = postgrest["money_accounts"].select {
+    override suspend fun listAccounts(userId: String) = fetchAllPages { from, to -> postgrest["money_accounts"].select {
+
         filter { eq("user_id", userId) }
         order("name", Order.ASCENDING)
-    }.decodeList<AccountRow>()
+            range(from, to)
+        }.decodeList<AccountRow>() }
 
-    override suspend fun listLedgerEntries(userId: String) = postgrest["ledger_entries"].select {
+    override suspend fun listLedgerEntries(userId: String) = fetchAllPages { from, to -> postgrest["ledger_entries"].select {
         filter {
             eq("user_id", userId)
             eq("source", "ledger")
         }
         order("date", Order.DESCENDING)
-        limit(1000)
-    }.decodeList<TransactionRow>()
+        range(from, to)
+    }.decodeList<TransactionRow>() }
 
     // Group visibility is enforced by RLS (owner or member), not a user_id filter.
-    override suspend fun listGroups() = postgrest["groups"].select().decodeList<GroupRow>()
+    override suspend fun listGroups() = fetchAllPages { from, to -> postgrest["groups"].select {
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<GroupRow>() }
 
     override suspend fun listExpenses(groupIds: List<String>): List<SplitExpenseRow> =
-        if (groupIds.isEmpty()) emptyList() else postgrest["split_expenses"].select {
+        if (groupIds.isEmpty()) emptyList() else fetchAllPages { from, to -> postgrest["split_expenses"].select {
+
             filter { isIn("group_id", groupIds.map { it as Any }) }
-        }.decodeList<SplitExpenseRow>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<SplitExpenseRow>() }
 
     override suspend fun listShares(groupIds: List<String>): List<SplitShareRow> =
-        if (groupIds.isEmpty()) emptyList() else postgrest["split_shares"].select {
+        if (groupIds.isEmpty()) emptyList() else fetchAllPages { from, to -> postgrest["split_shares"].select {
+
             filter { isIn("group_id", groupIds.map { it as Any }) }
-        }.decodeList<SplitShareRow>()
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<SplitShareRow>() }
 
     override suspend fun listSettlements(groupIds: List<String>): List<SettlementRow> =
-        if (groupIds.isEmpty()) emptyList() else postgrest["settlements"].select {
-            filter { isIn("group_id", groupIds.map { it as Any }) }
-        }.decodeList<SettlementRow>()
+        if (groupIds.isEmpty()) emptyList() else fetchAllPages { from, to -> postgrest["settlements"].select {
 
-    override suspend fun listRates(userId: String) = postgrest["exchange_rates"].select {
+            filter { isIn("group_id", groupIds.map { it as Any }) }
+            order("id", Order.ASCENDING)
+            range(from, to)
+        }.decodeList<SettlementRow>() }
+
+    override suspend fun listRates(userId: String) = fetchAllPages { from, to -> postgrest["exchange_rates"].select {
         filter { eq("user_id", userId) }
         order("as_of", Order.DESCENDING)
-        limit(200)
-    }.decodeList<ExchangeRateRow>()
+        range(from, to)
+    }.decodeList<ExchangeRateRow>() }
 }
 
 /** Read-only: analytics never writes a row. */

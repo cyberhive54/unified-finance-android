@@ -91,7 +91,7 @@ suspend fun processScanBitmap(
 ): Result<Unit> = runCatching {
     val ocrBitmap = ScanImageIO.downscale(fullBitmap, 2048)
     val text = ScanEngine().recognizeText(ocrBitmap)
-    val result = parseScan(text.lines()) ?: error("No amount found in that image")
+    val result = parseScan(text.lines(), capturedAtMs = takenAtMs) ?: error("No amount found in that image")
     val key = takenAtMs.toString()
     val thumbFile = File(context.cacheDir, "scan_thumbs/$key.jpg")
     ScanImageIO.saveJpeg(ocrBitmap, thumbFile)

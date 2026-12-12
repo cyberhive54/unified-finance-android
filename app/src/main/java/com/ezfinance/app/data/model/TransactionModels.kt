@@ -58,6 +58,13 @@ data class TransactionInsert(
     val description: String,
     val notes: String? = null,
     val frequency: String = "one_time",
+    @SerialName("transfer_pair_id") val transferPairId: String? = null,
+    val metadata: JsonObject = JsonObject(emptyMap()),
+)
+
+@Serializable
+data class TransferPairUpdate(
+    @SerialName("transfer_pair_id") val transferPairId: String,
 )
 
 @Serializable

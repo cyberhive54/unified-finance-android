@@ -177,8 +177,8 @@ import com.ezfinance.app.ui.common.MicIcon
 import com.ezfinance.app.ui.common.ScanIcon
 import com.ezfinance.app.ui.common.SelectorTrack
 import com.ezfinance.app.ui.feature.groups.GroupExpenseSheet
-import com.ezfinance.app.ui.feature.capture.CaptureMode
-import com.ezfinance.app.ui.feature.capture.CaptureSheet
+import com.ezfinance.app.ui.feature.capture.QuickAddIntent
+import com.ezfinance.app.ui.feature.capture.QuickAddSheet
 import com.ezfinance.app.ui.feature.voice.VoiceMode
 import com.ezfinance.app.ui.feature.voice.VoiceSheet
 import com.ezfinance.app.ui.widget.WidgetUpdater
@@ -321,9 +321,9 @@ fun AppNavHost(
     var pendingGroupVoice by remember { mutableStateOf<VoiceParse?>(null) }
     var pendingMunimText by remember { mutableStateOf<String?>(null) }
     var showCapture by remember { mutableStateOf(false) }
-    var captureMode by remember { mutableStateOf(CaptureMode.TYPE) }
-    fun openCapture(mode: CaptureMode) {
-        captureMode = mode
+    var quickAddIntent by remember { mutableStateOf(QuickAddIntent.NONE) }
+    fun openQuickAdd(intent: QuickAddIntent) {
+        quickAddIntent = intent
         showCapture = true
     }
     var pendingBill by remember { mutableStateOf<com.ezfinance.app.data.repository.CapturedItem?>(null) }
@@ -357,8 +357,8 @@ fun AppNavHost(
                 navigateTo(Routes.TRANSACTIONS)
                 pendingTxVoice = VoiceParse(amountMissing = true)
             }
-            DeepLinkTarget.VOICE -> openCapture(CaptureMode.SPEAK)
-            DeepLinkTarget.SCAN -> openCapture(CaptureMode.SCAN)
+            DeepLinkTarget.VOICE -> openQuickAdd(QuickAddIntent.VOICE)
+            DeepLinkTarget.SCAN -> openQuickAdd(QuickAddIntent.SCAN)
             DeepLinkTarget.MUNIM -> showMunim = true
             DeepLinkTarget.INBOX -> navigateTo(Routes.INBOX)
             null -> Unit
@@ -508,7 +508,7 @@ fun AppNavHost(
                     composable(Routes.SPLITEE_ACTIVITY) { SpliteeActivityScreen() }
                     composable(Routes.INBOX) {
                         InboxScreen(
-                            onOpenCaptureScan = { openCapture(CaptureMode.SCAN) },
+                            onOpenCaptureScan = { openQuickAdd(QuickAddIntent.SCAN) },
                             onSaveAsBill = { item ->
                                 navigateTo(Routes.BILLS)
                                 pendingBill = item
@@ -622,7 +622,13 @@ fun AppNavHost(
                     }
                     composable(Routes.LEDGER) {
                         LedgerScreen(
-                            viewModel = viewModel { LedgerViewModel(LedgerRepository()) },
+                            viewModel = viewModel {
+                                LedgerViewModel(
+                                    LedgerRepository(
+                                        defaultCurrencyProvider = { formatPreferencesOf(themePrefs).defaultCurrency },
+                                    ),
+                                )
+                            },
                             voicePrefill = pendingLedgerVoice,
                             onVoiceConsumed = { pendingLedgerVoice = null },
                             onSpeakAgain = {
@@ -837,7 +843,7 @@ fun AppNavHost(
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                    Pressable(onClick = { openCapture(CaptureMode.SCAN) }) {
+                    Pressable(onClick = { openQuickAdd(QuickAddIntent.SCAN) }) {
                         Box(
                             Modifier
                                 .size(48.dp)
@@ -854,7 +860,7 @@ fun AppNavHost(
                             )
                         }
                     }
-                    Pressable(onClick = { openCapture(CaptureMode.SPEAK) }) {
+                    Pressable(onClick = { openQuickAdd(QuickAddIntent.VOICE) }) {
                         Box(
                             Modifier
                                 .size(48.dp)
@@ -875,7 +881,7 @@ fun AppNavHost(
                     }
                     Pressable(
                         onClick = fabAction,
-                        onLongPress = { openCapture(CaptureMode.SPEAK) },
+                        onLongPress = { openQuickAdd(QuickAddIntent.VOICE) },
                         modifier = Modifier.animateContentSize(motionSpec(reduceMotion)),
                     ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -968,25 +974,12 @@ fun AppNavHost(
                 onDismissRequest = { showCapture = false },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             ) {
-                CaptureSheet(
-                    initialMode = captureMode,
-                    onParsed = { parse ->
-                        showCapture = false
-                        routeVoiceParse(parse)
-                    },
+                QuickAddSheet(
+                    intent = quickAddIntent,
                     onSendToMunimText = { text ->
                         showCapture = false
                         pendingMunimText = text
                         showMunim = true
-                    },
-                    onManual = {
-                        showCapture = false
-                        navigateTo(Routes.TRANSACTIONS)
-                        pendingTxVoice = VoiceParse(amountMissing = true)
-                    },
-                    onStagedToInbox = {
-                        showCapture = false
-                        navigateTo(Routes.INBOX)
                     },
                     onDismiss = { showCapture = false },
                 )
@@ -1032,7 +1025,7 @@ fun AppNavHost(
                     onPendingTextConsumed = { pendingMunimText = null },
                     onOpenCapture = { mode ->
                         showMunim = false
-                        openCapture(mode)
+                        openQuickAdd(mode)
                     },
                 )
             }

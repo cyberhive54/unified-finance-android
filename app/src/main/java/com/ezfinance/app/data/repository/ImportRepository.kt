@@ -193,14 +193,18 @@ fun validateMapping(mapping: Map<String, Int>, source: String): String? {
 
 private val DATE_FORMATS = listOf("yyyy-MM-dd", "yyyy/MM/dd", "yyyyMMdd", "dd-MM-yyyy", "dd/MM/yyyy", "ddMMyyyy")
 
-fun normalizeDate(value: String, today: String): String? {
+/**
+ * Audit M4: ambiguous numeric dates (04/05/2026) follow the wizard's explicit
+ * date-order choice instead of silently assuming day-first. ISO forms unaffected.
+ */
+fun normalizeDate(value: String, today: String, preferMonthFirst: Boolean = false): String? {
     val trimmed = value.trim()
     val pattern = when {
         trimmed.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) -> "yyyy-MM-dd"
         trimmed.matches(Regex("\\d{4}/\\d{2}/\\d{2}")) -> "yyyy/MM/dd"
         trimmed.length == 8 && trimmed.all { it.isDigit() } -> "yyyyMMdd"
-        trimmed.contains('/') -> "dd/MM/yyyy"
-        else -> "dd-MM-yyyy"
+        trimmed.contains('/') -> if (preferMonthFirst) "MM/dd/yyyy" else "dd/MM/yyyy"
+        else -> if (preferMonthFirst) "MM-dd-yyyy" else "dd-MM-yyyy"
     }
     val formatter = java.time.format.DateTimeFormatter.ofPattern(pattern)
     val parsed = try {
@@ -235,9 +239,10 @@ fun buildLedgerPlan(
     candidates: List<LedgerCandidate>,
     contacts: Map<String, String>,
     today: String,
+    preferMonthFirst: Boolean = false,
 ): List<LedgerPlanRow> = candidates.mapNotNull { candidate ->
     if (candidate.contactName.trim().lowercase() !in contacts) return@mapNotNull null
-    if (normalizeDate(candidate.date, today) == null) return@mapNotNull null
+    if (normalizeDate(candidate.date, today, preferMonthFirst) == null) return@mapNotNull null
     if (candidate.gave < 0 || candidate.got < 0 || (candidate.gave > 0 && candidate.got > 0)) return@mapNotNull null
     val amount = if (candidate.gave > 0) candidate.gave else candidate.got
     if (amount <= 0) return@mapNotNull null

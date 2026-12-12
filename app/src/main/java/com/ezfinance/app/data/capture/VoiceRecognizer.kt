@@ -39,9 +39,7 @@ class VoiceRecognizer(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
 
     fun isAvailable(): Boolean = runCatching {
-        SpeechRecognizer.isRecognitionAvailable(context) &&
-            runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false) ||
-            SpeechRecognizer.isRecognitionAvailable(context)
+        SpeechRecognizer.isRecognitionAvailable(context)
     }.getOrDefault(false)
 
     fun onDeviceAvailable(): Boolean =

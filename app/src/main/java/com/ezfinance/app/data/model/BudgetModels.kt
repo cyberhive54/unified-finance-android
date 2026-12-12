@@ -77,6 +77,13 @@ data class BudgetLifecycleUpdate(
     @SerialName("updated_at") val updatedAt: String,
 )
 
+/** Rollover deactivation only (audit H5): flips is_active without tombstoning the source budget. */
+@Serializable
+data class BudgetDeactivateUpdate(
+    @SerialName("is_active") val isActive: Boolean = false,
+    @SerialName("updated_at") val updatedAt: String,
+)
+
 @Serializable
 data class BudgetRecurringUpdate(
     val recurring: Boolean,
