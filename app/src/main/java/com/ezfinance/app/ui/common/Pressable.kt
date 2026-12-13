@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import com.ezfinance.app.ui.theme.LocalHapticsEnabled
 import com.ezfinance.app.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -46,6 +47,8 @@ fun Pressable(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val context = LocalContext.current
+    // Master haptics gate (Settings → Sound & Haptics) ANDs with the per-call flag.
+    val hapticsMaster = LocalHapticsEnabled.current
     val commit = onClick
     val longCommit = onLongPress
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -82,7 +85,7 @@ fun Pressable(
                             delay(LONG_PRESS_MS)
                             if (pressed && !longFiredState) {
                                 longFiredState = true
-                                if (haptics) {
+                                if (haptics && hapticsMaster) {
                                     vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK))
                                 }
                                 onLongPress.invoke()
@@ -96,7 +99,7 @@ fun Pressable(
                     longJob?.cancel()
                     pressed = false
                     if (!cancelled && !longFiredState) {
-                        if (haptics) {
+                        if (haptics && hapticsMaster) {
                             vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
                         }
                         onClick()

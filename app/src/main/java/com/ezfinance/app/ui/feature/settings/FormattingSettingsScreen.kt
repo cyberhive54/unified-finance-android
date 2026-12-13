@@ -1,22 +1,14 @@
 package com.ezfinance.app.ui.feature.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,12 +18,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.ezfinance.app.ui.common.EZButton
-import com.ezfinance.app.ui.common.EZCard
 import com.ezfinance.app.ui.common.EZField
 import com.ezfinance.app.ui.common.EZPillRow
 import com.ezfinance.app.ui.common.EZSegmentedSelector
@@ -63,70 +52,72 @@ fun FormattingSettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = 
             )
         }
         item {
-            EZCard(modifier = Modifier.fillMaxWidth()) {
-                Text("Display currency", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(6.dp))
-                PickerBox(text = currencyLabel(prefs.defaultCurrency, prefs.numberLocale)) {
-                    showCurrencyPicker = true
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Totals and reports convert to this. Each record keeps its own currency and its saved rate.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            SettingsInsetCard {
+                SettingsPickerRow(
+                    label = "Display currency",
+                    value = currencyLabel(prefs.defaultCurrency, prefs.numberLocale),
+                ) { showCurrencyPicker = true }
+                SettingsFootnote("Totals and reports convert to this. Each record keeps its own currency and its saved rate.")
             }
         }
         item {
             Column {
                 SettingsGroupLabel("Number format")
-                EZPillRow(
-                    options = NUMBER_LOCALE_CHOICES,
-                    selected = prefs.numberLocale,
-                    onSelect = { update(prefs.copy(numberLocale = it)) },
-                    label = { choice -> formatAmount(123456.78, FormatPreferences(numberLocale = choice)) },
-                )
+                SettingsInsetCard {
+                    EZPillRow(
+                        options = NUMBER_LOCALE_CHOICES,
+                        selected = prefs.numberLocale,
+                        onSelect = { update(prefs.copy(numberLocale = it)) },
+                        label = { choice -> formatAmount(123456.78, FormatPreferences(numberLocale = choice)) },
+                    )
+                }
             }
         }
         item {
             Column {
                 SettingsGroupLabel("Date format")
-                EZPillRow(
-                    options = listOf("locale", "dmy", "mdy", "ymd"),
-                    selected = prefs.dateFormat,
-                    onSelect = { update(prefs.copy(dateFormat = it)) },
-                    label = { choice ->
-                        when (choice) {
-                            "locale" -> "Auto"
-                            "dmy" -> "31/01/2026"
-                            "mdy" -> "01/31/2026"
-                            else -> "2026-01-31"
-                        }
-                    },
-                )
+                SettingsInsetCard {
+                    EZPillRow(
+                        options = listOf("locale", "dmy", "mdy", "ymd"),
+                        selected = prefs.dateFormat,
+                        onSelect = { update(prefs.copy(dateFormat = it)) },
+                        label = { choice ->
+                            when (choice) {
+                                "locale" -> "Auto"
+                                "dmy" -> "31/01/2026"
+                                "mdy" -> "01/31/2026"
+                                else -> "2026-01-31"
+                            }
+                        },
+                    )
+                }
             }
         }
         item {
             Column {
                 SettingsGroupLabel("Week starts on")
-                EZSegmentedSelector(
-                    options = listOf(1, 0),
-                    selected = prefs.weekStart,
-                    onSelect = { update(prefs.copy(weekStart = it)) },
-                    label = { if (it == 1) "Monday" else "Sunday" },
-                )
+                SettingsInsetCard {
+                    EZSegmentedSelector(
+                        options = listOf(1, 0),
+                        selected = prefs.weekStart,
+                        onSelect = { update(prefs.copy(weekStart = it)) },
+                        label = { if (it == 1) "Monday" else "Sunday" },
+                    )
+                }
             }
         }
         item {
             Column {
                 SettingsGroupLabel("Timezone")
-                PickerBox(text = prefs.timezone) { showTimezonePicker = true }
+                SettingsInsetCard {
+                    SettingsPickerRow(label = "Timezone", value = prefs.timezone) { showTimezonePicker = true }
+                }
             }
         }
         item {
             Column {
                 SettingsGroupLabel("Preview")
-                EZCard(modifier = Modifier.fillMaxWidth()) {
+                SettingsInsetCard {
                     val symbol = runCatching {
                         Currency.getInstance(prefs.defaultCurrency)
                             .getSymbol(Locale.forLanguageTag(prefs.numberLocale))
@@ -144,28 +135,7 @@ fun FormattingSettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = 
                 }
             }
         }
-        item {
-            Column {
-                EZButton("Re-run setup", onClick = {}, enabled = false)
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Walks through first-run steps again. Existing records are kept.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    ) {
-                        Text("Later", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
+        // Re-run setup moved to its own Settings section (Setup) in the redesign.
     }
 
     if (showCurrencyPicker) {
@@ -203,34 +173,6 @@ fun FormattingSettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = 
                 update(prefs.copy(timezone = zone))
                 showTimezonePicker = false
             },
-        )
-    }
-}
-
-@Composable
-private fun PickerBox(text: String, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-        )
-        Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

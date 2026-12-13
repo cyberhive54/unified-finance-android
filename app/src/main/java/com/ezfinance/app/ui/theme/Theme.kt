@@ -47,6 +47,9 @@ data class GlassPrefs(
     val tintPct: Int = 100,
 )
 
+/** The shipped recipe (Phase 4): sheets/dialogs/popups are pinned to this, dock + header chrome follow user prefs. */
+val StandardGlassPrefs = GlassPrefs()
+
 fun ThemePreferences.toGlassPrefs(): GlassPrefs = GlassPrefs(
     refraction = glassRefraction,
     blurPct = glassBlurPct,
@@ -55,6 +58,12 @@ fun ThemePreferences.toGlassPrefs(): GlassPrefs = GlassPrefs(
 )
 
 val LocalGlassPrefs = staticCompositionLocalOf { GlassPrefs() }
+
+/** Sound & haptics master gates (Settings → Sound & Haptics). Defaults match ThemePreferences. */
+val LocalHapticsEnabled = staticCompositionLocalOf { true }
+val LocalSoundsEnabled = staticCompositionLocalOf { true }
+val LocalSoundSuccessEnabled = staticCompositionLocalOf { true }
+val LocalSoundErrorEnabled = staticCompositionLocalOf { true }
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
 val LocalReduceMotion = staticCompositionLocalOf { false }
 val LocalReduceTransparency = staticCompositionLocalOf { false }
@@ -161,6 +170,10 @@ fun EZFinanceTheme(
         LocalIsDarkTheme provides dark,
         LocalReduceMotion provides preferences.reduceMotion,
         LocalReduceTransparency provides preferences.reduceTransparency,
+        LocalHapticsEnabled provides preferences.hapticsEnabled,
+        LocalSoundsEnabled provides preferences.soundsEnabled,
+        LocalSoundSuccessEnabled provides preferences.soundSuccessEnabled,
+        LocalSoundErrorEnabled provides preferences.soundErrorEnabled,
         LocalGlassPrefs provides preferences.toGlassPrefs(),
     ) {
         MaterialTheme(

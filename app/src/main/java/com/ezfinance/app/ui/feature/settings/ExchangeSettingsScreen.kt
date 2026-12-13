@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ezfinance.app.ui.common.EZButton
-import com.ezfinance.app.ui.common.EZCard
+import com.ezfinance.app.ui.common.FeedbackSound
+import com.ezfinance.app.ui.common.rememberFeedbackSound
 import com.ezfinance.app.ui.common.EZField
 import com.ezfinance.app.ui.common.LocalFormatPreferences
 import com.ezfinance.app.ui.common.formatDateIso
@@ -34,6 +36,11 @@ fun ExchangeSettingsScreen(viewModel: ExchangeViewModel, modifier: Modifier = Mo
     var date by remember { mutableStateOf(LocalDate.now().toString()) }
     var rate by remember { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
+    val sound = rememberFeedbackSound()
+    LaunchedEffect(state.error, state.message) {
+        if (state.error != null) sound(FeedbackSound.Error)
+        if (state.message != null) sound(FeedbackSound.Success)
+    }
 
     SettingsList(modifier) {
         item {
@@ -63,7 +70,7 @@ fun ExchangeSettingsScreen(viewModel: ExchangeViewModel, modifier: Modifier = Mo
         item {
             Column {
                 SettingsGroupLabel("Manual rate")
-                EZCard(modifier = Modifier.fillMaxWidth()) {
+                SettingsInsetCard(modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth()) {
                         BoxField(modifier = Modifier.weight(1f)) {
                             EZField("From", from, { from = it })
@@ -94,6 +101,7 @@ fun ExchangeSettingsScreen(viewModel: ExchangeViewModel, modifier: Modifier = Mo
                             }
                             if (problem != null) {
                                 localError = problem
+                                sound(FeedbackSound.Error)
                             } else {
                                 localError = null
                                 viewModel.saveManual(from, to, date.trim(), parsed ?: 0.0)

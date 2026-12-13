@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ezfinance.app.ui.theme.LocalAppColors
+import com.ezfinance.app.ui.theme.StandardGlassPrefs
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.shapes.Capsule
@@ -114,6 +115,7 @@ fun GlassSummaryCard(
             backdrop = backdrop,
             modifier = Modifier.fillMaxWidth(),
             shape = CardShape,
+            glassPrefsOverride = StandardGlassPrefs,
         ) {
             Column(
                 Modifier
@@ -258,6 +260,7 @@ fun GlassSheet(
             backdrop = backdrop,
             modifier = Modifier.fillMaxWidth(),
             shape = SheetShape,
+            glassPrefsOverride = StandardGlassPrefs,
         ) {
             Column(
                 Modifier
@@ -285,6 +288,7 @@ fun GlassDialog(
             backdrop = backdrop,
             modifier = Modifier,
             shape = shape,
+            glassPrefsOverride = StandardGlassPrefs,
         ) {
             Column(
                 Modifier

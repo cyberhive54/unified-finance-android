@@ -71,7 +71,8 @@ class MainActivity : ComponentActivity() {
             val stripHeightPx = (prefs.munimEdgeHeightDp * density).toInt()
             val navBottom = decor.rootWindowInsets
                 ?.getInsets(WindowInsets.Type.navigationBars())?.bottom ?: 0
-            val bottomY = decor.height - navBottom - (12f * density).toInt()
+            // Matches MunimEdgeLayer: lines float above the dock (12dp pad + 60dp dock + 8dp gap).
+            val bottomY = decor.height - navBottom - (80f * density).toInt()
             val topY = (bottomY - stripHeightPx).coerceAtLeast(0)
             val rects = mutableListOf<Rect>()
             if (prefs.munimEdgeLeftEnabled) {

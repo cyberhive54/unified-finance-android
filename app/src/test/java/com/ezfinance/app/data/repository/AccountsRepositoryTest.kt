@@ -2,6 +2,7 @@ package com.ezfinance.app.data.repository
 
 import com.ezfinance.app.data.model.AccountInsert
 import com.ezfinance.app.data.model.AccountRow
+import com.ezfinance.app.data.model.AccountUpdate
 import com.ezfinance.app.data.model.LedgerEntryRow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -17,6 +18,8 @@ private class FakeSource(
     var lastUserId: String? = null
         private set
     var inserted: AccountInsert? = null
+        private set
+    var updated: AccountUpdate? = null
         private set
 
     override suspend fun listAccounts(userId: String): List<AccountRow> {
@@ -37,6 +40,21 @@ private class FakeSource(
             type = row.type,
             currency = row.currency,
             openingBalance = row.openingBalance,
+        )
+    }
+
+    override suspend fun updateAccount(userId: String, id: String, row: AccountUpdate): AccountRow {
+        failure?.let { throw it }
+        updated = row
+        return AccountRow(
+            id = id,
+            userId = userId,
+            name = row.name,
+            type = row.type,
+            currency = row.currency,
+            openingBalance = row.openingBalance,
+            institution = row.institution,
+            notes = row.notes,
         )
     }
 }
@@ -106,6 +124,21 @@ class AccountsRepositoryTest {
         assertEquals("USD", source.inserted?.currency)
         assertEquals("user-1", source.inserted?.userId)
         assertEquals(100.0, result.getOrThrow().openingBalance, 1e-9)
+    }
+
+    @Test
+    fun `update normalises input and rejects unknown accounts`() = runBlocking {
+        val source = FakeSource(rows = listOf(row()))
+        val repo = AccountsRepository(source) { "user-1" }
+
+        assertTrue(repo.update("missing", AccountInput("Renamed", "savings", "inr", 10.0)).isFailure)
+        assertNull(source.updated)
+
+        val result = repo.update("a1", AccountInput("  Renamed ", "savings", "inr", 10.0, institution = " HDFC "))
+        assertTrue(result.isSuccess)
+        assertEquals("Renamed", source.updated?.name)
+        assertEquals("INR", source.updated?.currency)
+        assertEquals("Renamed", result.getOrThrow().name)
     }
 
     @Test

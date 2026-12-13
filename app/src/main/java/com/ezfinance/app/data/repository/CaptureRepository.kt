@@ -30,6 +30,10 @@ data class CapturedItem(
 fun toCapturedItem(row: CapturedItemRow): CapturedItem =
     CapturedItem(row = row, fields = fieldsFromJson(row.parsed))
 
+enum class StageKind { INSERTED, MERGED_BY_REF, DUPLICATE_IGNORED }
+
+data class StageOutcome(val kind: StageKind)
+
 /** Account inference: last-4 match on name/institution, else the most-used (first) account. */
 fun inferAccount(last4: String?, accounts: List<AccountRow>): AccountRow? {
     if (accounts.isEmpty()) return null
@@ -264,7 +268,15 @@ class CaptureRepository(
         source.updateParsed(userIdProvider(), id, CapturedParsedUpdate(fields.toJson(), confidence))
     }
 
-    /** Stage one parsed capture. Duplicate hashes are ignored by the unique constraint. */
+    /**
+     * Stage one parsed capture. Duplicate hashes are ignored by the unique constraint.
+     *
+     * [knownHashes] / [knownRefs] let a batch caller (SMS backfill) preload the
+     * dedup maps once via [preloadKnownCaptures] instead of refetching every
+     * detected row per message; the maps are updated in place on insert/merge.
+     * The returned [StageOutcome] tells the caller exactly what happened —
+     * the backfill counters must never count a duplicate replay as "found".
+     */
     suspend fun stage(
         sourceName: String,
         sender: String,
@@ -274,9 +286,15 @@ class CaptureRepository(
         thumbPath: String? = null,
         originalPath: String? = null,
         dateIso: String? = null,
-    ): Result<Unit> = runCatching {
+        knownHashes: MutableSet<String>? = null,
+        knownRefs: MutableMap<String, CapturedItemRow>? = null,
+    ): Result<StageOutcome> = runCatching {
         RepoCache.invalidateAll()
         val userId = userIdProvider()
+        val hash = dedupHash(sender, body, timestampEpochMs)
+        if (knownHashes != null && hash in knownHashes) {
+            return@runCatching StageOutcome(StageKind.DUPLICATE_IGNORED)
+        }
         // Refinement R2: exact UPI ref/RRN match across sources auto-merges into the
         // existing Detected item (richer fields win, sources union) instead of staging a duplicate.
         val senderClass = classifySender(sender, sourceName)
@@ -284,8 +302,12 @@ class CaptureRepository(
         val cappedTier = com.ezfinance.app.data.capture.tierForPct(cappedPct)
         val mergedRef = parsed.ref
         if (mergedRef != null && senderClass.kind != com.ezfinance.app.data.capture.SenderKind.UNKNOWN) {
-            val existingRow = runCatching { source.listDetected(userId) }.getOrDefault(emptyList())
-                .firstOrNull { fieldsFromJson(it.parsed).ref == mergedRef }
+            val existingRow = if (knownRefs != null) {
+                knownRefs[mergedRef]
+            } else {
+                runCatching { source.listDetected(userId) }.getOrDefault(emptyList())
+                    .firstOrNull { fieldsFromJson(it.parsed).ref == mergedRef }
+            }
             if (existingRow != null) {
                 val existing = fieldsFromJson(existingRow.parsed)
                 val merged = existing.copy(
@@ -305,7 +327,11 @@ class CaptureRepository(
                     cappedTier
                 }
                 source.updateParsed(userId, existingRow.id, CapturedParsedUpdate(merged.toJson(), conf))
-                return@runCatching
+                knownHashes?.add(hash)
+                knownRefs?.let { refs ->
+                    refs[mergedRef] = existingRow.copy(parsed = merged.toJson(), confidence = conf)
+                }
+                return@runCatching StageOutcome(StageKind.MERGED_BY_REF)
             }
         }
         val capturedAt = dateIso?.let { iso ->
@@ -342,7 +368,26 @@ class CaptureRepository(
                 status = "detected",
             ),
         )
+        // Hash joins the known set so a replay later in this batch short-circuits
+        // locally. The new row's ref is deliberately not added to knownRefs: the
+        // server-generated id is unknown here, so a same-ref merge target must
+        // come from the preload (pre-existing rows) — intra-run repeats of a brand
+        // new ref insert separately, exactly as separate live captures did before.
+        knownHashes?.add(hash)
+        StageOutcome(StageKind.INSERTED)
     }
+
+    /** What [stage] actually did — backfill counters depend on the distinction. */
+    suspend fun preloadKnownCaptures(): Result<Pair<MutableSet<String>, MutableMap<String, CapturedItemRow>>> =
+        runCatching {
+            val rows = source.listDetected(userIdProvider())
+            val hashes = rows.map { it.dedupHash }.toMutableSet()
+            val refs = mutableMapOf<String, CapturedItemRow>()
+            rows.forEach { row ->
+                fieldsFromJson(row.parsed).ref?.let { ref -> refs.putIfAbsent(ref, row) }
+            }
+            hashes to refs
+        }
 
     /**
      * Post a detected item through the ordinary transaction path (same validators

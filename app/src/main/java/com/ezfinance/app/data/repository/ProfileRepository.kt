@@ -62,6 +62,22 @@ class ProfileRepository(
         )
     }
 
+    /** Clears the avatar, keeping name/timezone/locale from the stored row. */
+    suspend fun removePhoto(): Result<ProfileRow> = runCatching {
+        val userId = userIdProvider()
+        val current = source.fetchProfile(userId)
+        source.updateProfile(
+            userId,
+            ProfileUpdate(
+                fullName = current.fullName,
+                timezone = current.timezone,
+                locale = current.locale,
+                avatarUrl = null,
+                updatedAt = nowProvider(),
+            ),
+        )
+    }
+
     suspend fun uploadPhoto(bytes: ByteArray, mime: String): Result<ProfileRow> = runCatching {
         val uploader = photoUploader ?: error("Photo upload is not configured on this device yet.")
         val url = uploader(bytes, mime).getOrThrow()

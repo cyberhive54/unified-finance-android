@@ -3,7 +3,6 @@ package com.ezfinance.app.ui.feature.inbox
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.provider.Telephony
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -80,7 +79,6 @@ import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import com.kyant.shapes.Capsule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -117,7 +115,11 @@ data class InboxUiState(
     val editAccountId: String? = null,
     val isLoading: Boolean = false,
     val isBusy: Boolean = false,
-    val progress: String? = null,
+    /** Live SMS-backfill run state (persisted by BackfillService; null until first emit). */
+    val backfill: com.ezfinance.app.data.capture.BackfillRunState? = null,
+    val showBackfillModal: Boolean = false,
+    /** updatedAtMs of the backfill banner the user dismissed (done/interrupted cards). */
+    val dismissedBackfillAt: Long = 0L,
     val message: String? = null,
     val error: String? = null,
     val enhancingId: String? = null,
@@ -157,7 +159,39 @@ class InboxViewModel(
     private val _uiState = MutableStateFlow(InboxUiState())
     val uiState: StateFlow<InboxUiState> = _uiState.asStateFlow()
 
+    private var observingBackfill = false
+
+    /**
+     * Observe the persisted backfill run (written by BackfillService each batch).
+     * A persisted "running" with no live service (process was killed) is shown
+     * as interrupted — the exact cursor makes Resume precise. On completion the
+     * detected list refreshes automatically.
+     */
+    private fun observeBackfill(context: Context) {
+        if (observingBackfill) return
+        observingBackfill = true
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            com.ezfinance.app.data.capture.CapturePrefs(appContext).preferences.collect { snapshot ->
+                val raw = snapshot.backfill
+                val effective = if (raw.status == "running" &&
+                    !com.ezfinance.app.data.capture.BackfillService.isRunningNow
+                ) {
+                    raw.copy(status = "interrupted")
+                } else {
+                    raw
+                }
+                val previousStatus = _uiState.value.backfill?.status
+                _uiState.update { it.copy(backfill = effective) }
+                if (effective.status == "done" && previousStatus != "done" && effective.updatedAtMs > 0) {
+                    load(appContext)
+                }
+            }
+        }
+    }
+
     fun load(context: Context) {
+        observeBackfill(context)
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
             drainQueue(context)
@@ -206,75 +240,63 @@ class InboxViewModel(
     }
 
     /**
-     * SMS inbox backfill v2 (refinement R3): sender-filtered (bank/UPI/wallet only —
-     * non-bank SMS is never parsed), scanned in 30-day date chunks from the persisted
-     * watermark to now, resumable across runs. Range from Settings → AutoCapture
-     * (90d default / 1y / all). Cancellable by leaving the screen (VM scope).
+     * SMS backfill now runs in BackfillService (foreground service): it survives
+     * screen-off/backgrounding, persists an exact per-SMS cursor every batch,
+     * and reports honest counters. The VM only starts/pauses/resumes/cancels it
+     * and mirrors the persisted state into the UI via [observeBackfill].
+     * Dismissing the modal never stops the scan (user-locked decision).
      */
-    fun runBackfill(context: Context) {
-        if (_uiState.value.isBusy) return
-        _uiState.update { it.copy(isBusy = true, progress = "Scanning SMS inbox…", error = null) }
-        viewModelScope.launch {
-            val prefs = com.ezfinance.app.data.capture.CapturePrefs(context.applicationContext)
-            val snapshot = prefs.preferences.first()
-            val now = System.currentTimeMillis()
-            val rangeStart = if (snapshot.backfillRangeDays > 0) {
-                now - snapshot.backfillRangeDays.toLong() * 24 * 60 * 60 * 1000
-            } else {
-                0L
-            }
-            // Resume from watermark (1-day safety overlap; server dedup makes replays harmless).
-            val start = maxOf(rangeStart, snapshot.lastBackfillMs - 24L * 60 * 60 * 1000, 0L)
-            val chunkMs = 30L * 24 * 60 * 60 * 1000
-            var staged = 0
-            var cursorMs = start
-            while (cursorMs < now) {
-                val windowEnd = minOf(cursorMs + chunkMs, now)
-                _uiState.update { it.copy(progress = "Scanning SMS…") }
-                val windowCount = withContext(Dispatchers.IO) {
-                    var count = 0
-                    val cursor = context.contentResolver.query(
-                        Telephony.Sms.Inbox.CONTENT_URI,
-                        arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
-                        "${Telephony.Sms.DATE} >= ? AND ${Telephony.Sms.DATE} < ?",
-                        arrayOf(cursorMs.toString(), windowEnd.toString()),
-                        "${Telephony.Sms.DATE} ASC",
-                    )
-                    cursor?.use {
-                        while (it.moveToNext()) {
-                            val sender = it.getString(0).orEmpty()
-                            // Sender pre-filter: bank/UPI/wallet only.
-                            if (com.ezfinance.app.data.capture.classifySender(sender).kind ==
-                                com.ezfinance.app.data.capture.SenderKind.UNKNOWN
-                            ) {
-                                continue
-                            }
-                            val body = it.getString(1).orEmpty()
-                            val date = it.getLong(2)
-                            val parsed = ParserRegistry.parse(sender, body) ?: continue
-                            capture.stage("sms_backfill", sender, body, date, parsed)
-                            count++
-                        }
-                    }
-                    count
-                }
-                staged += windowCount
-                prefs.setLastBackfillMs(windowEnd)
-                cursorMs = windowEnd
-            }
-            _uiState.update {
-                it.copy(
-                    isBusy = false,
-                    progress = null,
-                    message = if (staged > 0) {
-                        "$staged payment(s) detected — review them below."
-                    } else {
-                        "No payments found in the selected SMS range."
-                    },
-                )
-            }
-            load(context)
+    fun startBackfill(context: Context) {
+        val appContext = context.applicationContext
+        if (!com.ezfinance.app.data.capture.BackfillService.isRunningNow) {
+            ContextCompat.startForegroundService(
+                appContext,
+                com.ezfinance.app.data.capture.BackfillService.startIntent(appContext),
+            )
         }
+        _uiState.update { it.copy(showBackfillModal = true, error = null) }
+    }
+
+    fun resumeBackfill(context: Context) {
+        val appContext = context.applicationContext
+        if (!com.ezfinance.app.data.capture.BackfillService.isRunningNow) {
+            ContextCompat.startForegroundService(
+                appContext,
+                com.ezfinance.app.data.capture.BackfillService.startIntent(appContext),
+            )
+        }
+        _uiState.update { it.copy(showBackfillModal = true, error = null) }
+    }
+
+    fun pauseBackfill(context: Context) {
+        val appContext = context.applicationContext
+        if (com.ezfinance.app.data.capture.BackfillService.isRunningNow) {
+            appContext.startService(
+                com.ezfinance.app.data.capture.BackfillService.actionIntent(
+                    appContext,
+                    com.ezfinance.app.data.capture.BackfillService.ACTION_PAUSE,
+                ),
+            )
+        }
+    }
+
+    fun cancelBackfill(context: Context) {
+        val appContext = context.applicationContext
+        appContext.startService(
+            com.ezfinance.app.data.capture.BackfillService.actionIntent(
+                appContext,
+                com.ezfinance.app.data.capture.BackfillService.ACTION_CANCEL,
+            ),
+        )
+        _uiState.update { it.copy(showBackfillModal = false) }
+    }
+
+    fun openBackfillModal() = _uiState.update { it.copy(showBackfillModal = true) }
+
+    fun closeBackfillModal() = _uiState.update { it.copy(showBackfillModal = false) }
+
+    fun dismissBackfillBanner() = _uiState.update {
+        it.copy(dismissedBackfillAt = it.backfill?.updatedAtMs ?: 0L)
     }
 
     /**
@@ -631,6 +653,21 @@ fun InboxScreen(
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val smsGranted = remember { hasSmsPermission(context) }
+    // POST_NOTIFICATIONS (Android 13+): requested on first scan tap so the
+    // foreground-service progress notification is visible. Scan proceeds either way.
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { viewModel.startBackfill(context) }
+    val onScanTap: () -> Unit = {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            viewModel.startBackfill(context)
+        }
+    }
     LaunchedEffect(Unit) { viewModel.load(context) }
     val listState = rememberLazyListState()
     RegisterScrollChrome(listState)
@@ -649,10 +686,14 @@ fun InboxScreen(
         if (state.tab == "detected") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (smsGranted) {
+                    val bf = state.backfill
                     EZButton(
-                        if (state.isBusy) "Scanning…" else "Scan SMS inbox",
-                        onClick = { viewModel.runBackfill(context) },
-                        enabled = !state.isBusy,
+                        when {
+                            bf?.status == "running" -> "Scanning… ${bf.percent}%"
+                            bf?.isResumable == true -> "Resume scan (${bf.percent}%)"
+                            else -> "Scan SMS inbox"
+                        },
+                        onClick = onScanTap,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -671,9 +712,12 @@ fun InboxScreen(
                     )
                 }
             }
-            state.progress?.let {
-                Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            BackfillBanner(
+                state = state,
+                onView = viewModel::openBackfillModal,
+                onResume = { viewModel.resumeBackfill(context) },
+                onDismiss = viewModel::dismissBackfillBanner,
+            )
         }
         state.message?.let {
             Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -767,6 +811,266 @@ fun InboxScreen(
         }
         if (state.error != null) {
             EZErrorState(message = "Could not load inbox.", onRetry = { viewModel.load(context) })
+        }
+    }
+    if (state.showBackfillModal) {
+        BackfillModal(
+            state = state.backfill ?: com.ezfinance.app.data.capture.BackfillRunState(),
+            onDismissToBackground = viewModel::closeBackfillModal,
+            onPause = { viewModel.pauseBackfill(context) },
+            onResume = { viewModel.resumeBackfill(context) },
+            onCancelScan = { viewModel.cancelBackfill(context) },
+        )
+    }
+}
+
+/** Indian-grouping count for scan numbers (4,790 not 4790). */
+private fun fmtCount(value: Int): String =
+    java.text.NumberFormat.getNumberInstance(Locale("en", "IN")).format(value)
+
+private fun fmtScanDate(epochMs: Long): String = runCatching {
+    java.time.Instant.ofEpochMilli(epochMs).atZone(java.time.ZoneId.systemDefault())
+        .toLocalDate()
+        .format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))
+}.getOrDefault("")
+
+/**
+ * Persistent Inbox affordance for the background SMS scan:
+ * running → slim progress row with View; paused/interrupted/failed → Resume
+ * card (exact cursor makes resume precise); done → summary until dismissed.
+ */
+@Composable
+private fun BackfillBanner(
+    state: InboxUiState,
+    onView: () -> Unit,
+    onResume: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val bf = state.backfill ?: return
+    if (bf.status == "idle" || bf.updatedAtMs == state.dismissedBackfillAt) return
+    when (bf.status) {
+        "running" -> Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "Scanning SMS… ${fmtCount(bf.scannedCount)} of ${fmtCount(bf.totalCount)} • ${bf.percent}% • ${bf.foundCount} found",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onView) { Text("View") }
+        }
+        "paused", "interrupted", "failed" -> EZCard {
+            val headline = when (bf.status) {
+                "paused" -> "SMS scan paused at ${bf.percent}%"
+                "failed" -> "SMS scan stopped at ${bf.percent}%"
+                else -> "SMS scan interrupted at ${bf.percent}%"
+            }
+            Text(headline, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                "${fmtCount(bf.scannedCount)} of ${fmtCount(bf.totalCount)} messages scanned • ${bf.foundCount} new found. " +
+                    "Resume continues from the exact next message.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                EZButton("Resume scan", onClick = onResume, modifier = Modifier.weight(1f))
+                TextButton(onClick = onDismiss) { Text("Dismiss") }
+            }
+        }
+        "done" -> EZCard {
+            Text(
+                "Scan complete",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                "${fmtCount(bf.scannedCount)} of ${fmtCount(bf.totalCount)} messages scanned • " +
+                    "${bf.foundCount} new found • ${bf.mergedCount} merged • ${bf.duplicateCount} already seen. " +
+                    "Review them below before adding anything.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("Done") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackfillStatRow(label: String, value: Int, isError: Boolean = false) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            fmtCount(value),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/**
+ * Full-transparency scan modal (mirrors the reference pattern: live count,
+ * percentage, and a merchant feed chip) in the app's glass-dialog idiom.
+ * Dismissing it NEVER stops the scan — "Run in background" hands progress to
+ * the persistent notification; Pause/Cancel are explicit actions.
+ */
+@Composable
+private fun BackfillModal(
+    state: com.ezfinance.app.data.capture.BackfillRunState,
+    onDismissToBackground: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onCancelScan: () -> Unit,
+) {
+    val isRunning = state.status == "running"
+    val isResumable = state.status in setOf("paused", "interrupted", "failed")
+    val isDone = state.status == "done"
+    val title = when (state.status) {
+        "running" -> "Scanning SMS inbox"
+        "paused" -> "Scan paused"
+        "done" -> "Scan complete"
+        "failed" -> "Scan stopped"
+        "interrupted" -> "Scan interrupted"
+        else -> "SMS scan"
+    }
+    val subtitle = when (state.status) {
+        "done" -> "Every message in the selected range was checked. Detected payments are waiting in your Inbox below — nothing is posted without your review."
+        "paused", "interrupted", "failed" -> "The scan stopped safely. Resume picks up at the exact next message — already-checked messages are not re-counted as found."
+        else -> "Reading bank & UPI messages stored on this phone, oldest first. Detected payments wait in your Inbox — nothing posts to your accounts without your review."
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismissToBackground) {
+        Box(
+            Modifier
+                .width(340.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
+                .padding(24.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (isRunning) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(34.dp),
+                            strokeWidth = 3.dp,
+                        )
+                    }
+                }
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { state.fraction },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        if (state.totalCount > 0) {
+                            "${fmtCount(state.scannedCount)} of ${fmtCount(state.totalCount)} messages"
+                        } else {
+                            "Counting messages in range…"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "${state.percent}%",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                val merchant = state.lastMerchant
+                if (merchant != null && state.foundCount + state.mergedCount > 0) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                merchant,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                            Text(
+                                "${state.lastCategory ?: "Payment"} • ${fmtCount(state.foundCount + state.mergedCount)} found",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    BackfillStatRow("New payments found", state.foundCount)
+                    BackfillStatRow("Merged from another source", state.mergedCount)
+                    BackfillStatRow("Already seen — skipped", state.duplicateCount)
+                    BackfillStatRow("Not bank / UPI — skipped", state.skippedNonBankCount)
+                    BackfillStatRow("Not a payment — skipped", state.skippedNotPaymentCount)
+                    if (state.failedCount > 0) {
+                        BackfillStatRow("Failed to save", state.failedCount, isError = true)
+                    }
+                }
+                if (state.rangeEndMs > 0) {
+                    Text(
+                        "Range ${fmtScanDate(state.rangeStartMs)} – ${fmtScanDate(state.rangeEndMs)} • " +
+                            "runs on this phone; progress continues in the notification if you close this.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                when {
+                    isRunning -> {
+                        EZButton("Run in background", onClick = onDismissToBackground)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = onPause) { Text("Pause") }
+                            TextButton(onClick = onCancelScan) { Text("Cancel scan") }
+                        }
+                    }
+                    isResumable -> {
+                        EZButton("Resume scan", onClick = onResume)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = onDismissToBackground) { Text("Close") }
+                            TextButton(onClick = onCancelScan) { Text("Cancel scan") }
+                        }
+                    }
+                    isDone -> {
+                        EZButton("Review detected payments", onClick = onDismissToBackground)
+                    }
+                    else -> {
+                        TextButton(onClick = onDismissToBackground) { Text("Close") }
+                    }
+                }
+            }
         }
     }
 }

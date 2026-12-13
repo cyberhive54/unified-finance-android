@@ -219,7 +219,7 @@ fun BillsScreen(
         }
     }
     val listState = rememberLazyListState()
-    RegisterScrollChrome(listState, fabLabel = "Add bill", fabAction = { viewModel.openCreate() })
+    RegisterScrollChrome(listState)
 
     Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -38,6 +39,14 @@ data class ThemePreferences(
     val munimEdgeHeightDp: Float = 60f,
     val munimEdgeLeftEnabled: Boolean = true,
     val munimEdgeRightEnabled: Boolean = true,
+    /** Sound & haptics (Settings redesign): device-local feedback prefs. */
+    val hapticsEnabled: Boolean = true,
+    val soundsEnabled: Boolean = true,
+    val soundSuccessEnabled: Boolean = true,
+    val soundErrorEnabled: Boolean = true,
+    /** Updater (Phase 8): opt-in automatic update checks, at most daily on launch. */
+    val autoUpdateEnabled: Boolean = false,
+    val lastUpdateCheckEpochMs: Long = 0L,
     /** Formatting prefs: local cache of the DB settings row (web parity, step 35). */
     val defaultCurrency: String = "USD",
     val numberLocale: String = "en-US",
@@ -98,6 +107,12 @@ private object Keys {
     val MUNIM_EDGE_HEIGHT = floatPreferencesKey("munim_edge_height_dp")
     val MUNIM_EDGE_LEFT = booleanPreferencesKey("munim_edge_left")
     val MUNIM_EDGE_RIGHT = booleanPreferencesKey("munim_edge_right")
+    val HAPTICS = booleanPreferencesKey("haptics_enabled")
+    val SOUNDS = booleanPreferencesKey("sounds_enabled")
+    val SOUND_SUCCESS = booleanPreferencesKey("sound_success")
+    val SOUND_ERROR = booleanPreferencesKey("sound_error")
+    val AUTO_UPDATE = booleanPreferencesKey("auto_update_enabled")
+    val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check_epoch_ms")
     val FMT_CURRENCY = stringPreferencesKey("fmt_currency")
     val FMT_NUMBER_LOCALE = stringPreferencesKey("fmt_number_locale")
     val FMT_DATE_FORMAT = stringPreferencesKey("fmt_date_format")
@@ -125,6 +140,12 @@ class ThemeStore(private val context: Context) {
             munimEdgeHeightDp = clampMunimHeightDp(prefs[Keys.MUNIM_EDGE_HEIGHT] ?: 60f),
             munimEdgeLeftEnabled = prefs[Keys.MUNIM_EDGE_LEFT] ?: true,
             munimEdgeRightEnabled = prefs[Keys.MUNIM_EDGE_RIGHT] ?: true,
+            hapticsEnabled = prefs[Keys.HAPTICS] ?: true,
+            soundsEnabled = prefs[Keys.SOUNDS] ?: true,
+            soundSuccessEnabled = prefs[Keys.SOUND_SUCCESS] ?: true,
+            soundErrorEnabled = prefs[Keys.SOUND_ERROR] ?: true,
+            autoUpdateEnabled = prefs[Keys.AUTO_UPDATE] ?: false,
+            lastUpdateCheckEpochMs = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L,
             defaultCurrency = prefs[Keys.FMT_CURRENCY] ?: "USD",
             numberLocale = prefs[Keys.FMT_NUMBER_LOCALE] ?: "en-US",
             dateFormat = prefs[Keys.FMT_DATE_FORMAT] ?: "locale",
@@ -166,6 +187,18 @@ class ThemeStore(private val context: Context) {
     suspend fun setMunimEdgeLeftEnabled(enabled: Boolean) = edit { it[Keys.MUNIM_EDGE_LEFT] = enabled }
 
     suspend fun setMunimEdgeRightEnabled(enabled: Boolean) = edit { it[Keys.MUNIM_EDGE_RIGHT] = enabled }
+
+    suspend fun setHapticsEnabled(enabled: Boolean) = edit { it[Keys.HAPTICS] = enabled }
+
+    suspend fun setSoundsEnabled(enabled: Boolean) = edit { it[Keys.SOUNDS] = enabled }
+
+    suspend fun setSoundSuccessEnabled(enabled: Boolean) = edit { it[Keys.SOUND_SUCCESS] = enabled }
+
+    suspend fun setSoundErrorEnabled(enabled: Boolean) = edit { it[Keys.SOUND_ERROR] = enabled }
+
+    suspend fun setAutoUpdateEnabled(enabled: Boolean) = edit { it[Keys.AUTO_UPDATE] = enabled }
+
+    suspend fun setLastUpdateCheckEpochMs(epochMs: Long) = edit { it[Keys.LAST_UPDATE_CHECK] = epochMs }
 
     suspend fun setFormatPreferences(prefs: FormatPreferences) = edit {
         it[Keys.FMT_CURRENCY] = prefs.defaultCurrency

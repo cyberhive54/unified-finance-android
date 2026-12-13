@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Star
@@ -52,6 +53,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -75,8 +77,10 @@ import com.ezfinance.app.ui.common.Pressable
 import com.ezfinance.app.ui.common.motionSpec
 import com.ezfinance.app.ui.theme.DockMaterial
 import com.ezfinance.app.ui.theme.LocalAppColors
+import com.ezfinance.app.ui.theme.LocalGlassPrefs
 import com.ezfinance.app.ui.theme.LocalIsDarkTheme
 import com.ezfinance.app.ui.theme.LocalReduceMotion
+import com.ezfinance.app.ui.theme.LocalReduceTransparency
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -84,6 +88,35 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.shapes.Capsule
 import kotlinx.coroutines.launch
+
+/** Collapsed (+) bar geometry: the morph ends as a 56dp circle in the dock's right-end slot. */
+const val DOCK_COLLAPSED_SIZE_DP = 56f
+const val DOCK_BAR_HEIGHT_DP = 60f
+private const val DOCK_MORPH_MIN_DP = 40f
+
+/**
+ * Pure morph geometry (JVM-testable): bar width while the dock springs from
+ * full width to the collapsed circle. [collapseFraction] may overshoot
+ * slightly past 0..1 (spring bounce); the width follows the overshoot within
+ * sane bounds so the settle reads as liquid, never collapsing to nothing.
+ */
+fun dockMorphBarWidthDp(fullWidthDp: Float, collapseFraction: Float): Float {
+    val f = collapseFraction.coerceIn(-0.08f, 1.12f)
+    return (fullWidthDp + (DOCK_COLLAPSED_SIZE_DP - fullWidthDp) * f).coerceAtLeast(DOCK_MORPH_MIN_DP)
+}
+
+fun dockMorphBarHeightDp(collapseFraction: Float): Float {
+    val f = collapseFraction.coerceIn(-0.08f, 1.12f)
+    return (DOCK_BAR_HEIGHT_DP + (DOCK_COLLAPSED_SIZE_DP - DOCK_BAR_HEIGHT_DP) * f)
+        .coerceAtLeast(DOCK_MORPH_MIN_DP)
+}
+
+/** Slots/labels are fully gone shortly past halfway; the + arrives right after. */
+fun dockSlotsAlpha(collapseFraction: Float): Float =
+    (1f - collapseFraction.coerceIn(0f, 1f) * 1.8f).coerceIn(0f, 1f)
+
+fun dockPlusAlpha(collapseFraction: Float): Float =
+    ((collapseFraction.coerceIn(0f, 1f) - 0.45f) / 0.55f).coerceIn(0f, 1f)
 
 private fun hubIcon(hub: String, selected: Boolean): ImageVector = when (hub) {
     Hubs.DASHBOARD -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
@@ -93,15 +126,22 @@ private fun hubIcon(hub: String, selected: Boolean): ImageVector = when (hub) {
     Hubs.FINANCE -> com.ezfinance.app.ui.common.WalletIcon
     Hubs.LEDGER -> if (selected) Icons.AutoMirrored.Filled.List else Icons.AutoMirrored.Outlined.List
     Hubs.SPLITEE -> com.ezfinance.app.ui.common.GroupPeopleIcon
-    Hubs.INBOX -> if (selected) Icons.Filled.Email else Icons.Outlined.Email
     else -> Icons.Filled.Home
 }
 
 /**
- * Fixed dock, 60dp tall (UI_POLISH §4): five flex-equal slots, 74×52 puck with
- * uniform 4dp vertical margins and edge-clamped horizontal travel (2dp inner
- * margin always kept). Paint follows the user-selected [DockMaterial];
+ * Fixed dock, 60dp tall (UI_POLISH §4): five flex-equal visual slots —
+ * four hub slots (74×52 puck, uniform 4dp vertical margins, edge-clamped
+ * horizontal travel, 2dp inner margin always kept) around a centre +
+ * action slot ([onCenterPlusClick], opens the fused QuickAdd sheet; Inbox
+ * lives in the header now). Paint follows the user-selected [DockMaterial];
  * complete opaque is the default.
+ *
+ * Scroll morph (user-locked): [collapseFraction] 0→1 springs the bar from
+ * full width into a 56dp circle anchored at the dock's right end — slots and
+ * puck fade/scale out toward that edge, then a single liquid-glass **+**
+ * fades/scales in. [onCollapsedPlusClick] is the collapsed +'s tap handler
+ * (currently a placeholder; its feature lands later).
  */
 @Composable
 fun FixedDock(
@@ -110,12 +150,29 @@ fun FixedDock(
     onHubTap: (String) -> Unit,
     material: DockMaterial,
     modifier: Modifier = Modifier,
-    inboxBadge: Int = 0,
+    collapseFraction: Float = 0f,
+    onCollapsedPlusClick: () -> Unit = {},
+    onCenterPlusClick: () -> Unit = {},
 ) {
     val reduceMotion = LocalReduceMotion.current
     val colors = LocalAppColors.current
     val scheme = MaterialTheme.colorScheme
     val dark = LocalIsDarkTheme.current
+    // Glass paint prefs drive the Translucent dock too (Settings → Dock → Glass);
+    // at 100% they reproduce the previous hard-coded values (24dp blur scale is
+    // the bar's own recipe; tint 100% = 0.84 surface alpha).
+    val glassPrefs = LocalGlassPrefs.current
+    val translucentBlurPx = with(LocalDensity.current) { (24f * glassPrefs.blurPct / 100f).dp.toPx() }
+    val translucentAlpha = (0.84f * glassPrefs.tintPct / 100f).coerceIn(0.25f, 0.95f)
+    val translucentPuckAlpha = (0.30f * glassPrefs.tintPct / 100f).coerceIn(0.10f, 0.60f)
+    // Phase 10 audit fix: reduced transparency always wins — Translucent falls
+    // back to the complete-opaque paint (REFRACTIVE already self-downgrades
+    // inside GlassSurface/GlassPuck).
+    val effectiveMaterial = if (LocalReduceTransparency.current && material == DockMaterial.TRANSLUCENT) {
+        DockMaterial.OPAQUE
+    } else {
+        material
+    }
     val puckTint = if (dark) {
         lerp(scheme.surface, colors.accent, 0.20f)
     } else {
@@ -128,7 +185,7 @@ fun FixedDock(
         val slotWidth = (maxWidth - 12.dp - 8.dp) / 5
         val selectedIndex = Hubs.all.indexOf(selectedHub).coerceAtLeast(0)
         val puckX by animateDpAsState(
-            targetValue = dockPuckLeftDp(selectedIndex, slotWidth.value, maxWidth.value).dp,
+            targetValue = dockPuckLeftDp(dockVisualSlotIndex(selectedIndex), slotWidth.value, maxWidth.value).dp,
             animationSpec = motionSpec(reduceMotion),
             label = "dock-puck-x",
         )
@@ -137,9 +194,23 @@ fun FixedDock(
             animationSpec = motionSpec(reduceMotion),
             label = "dock-puck-alpha",
         )
+        // Scroll morph: bar shrinks from full width to a 56dp circle anchored
+        // at the right end (slots squish toward that edge and fade, + arrives).
+        val morphFraction = collapseFraction.coerceIn(0f, 1f)
+        val fullWidthDp = maxWidth
+        val barWidth = dockMorphBarWidthDp(fullWidthDp.value, collapseFraction).dp
+        val barHeight = dockMorphBarHeightDp(collapseFraction).dp
+        val slotsAlpha = dockSlotsAlpha(collapseFraction)
+        val plusAlpha = dockPlusAlpha(collapseFraction)
         Box(Modifier.fillMaxSize()) {
+          Box(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .width(barWidth)
+                .height(barHeight),
+          ) {
             // Dock container paint by material.
-            when (material) {
+            when (effectiveMaterial) {
                 DockMaterial.OPAQUE -> Box(
                     Modifier
                         .fillMaxSize()
@@ -174,12 +245,12 @@ fun FixedDock(
                             .drawBackdrop(
                                 backdrop = backdrop,
                                 shape = { Capsule() },
-                                highlight = { Highlight(width = 1.dp) },
+                                highlight = { Highlight(width = (glassPrefs.rimDp * 0.5f).dp) },
                                 effects = {
                                     vibrancy()
-                                    blur(16.dp.toPx())
+                                    blur(translucentBlurPx)
                                 },
-                                onDrawSurface = { drawRect(scheme.surface.copy(alpha = 0.84f)) },
+                                onDrawSurface = { drawRect(scheme.surface.copy(alpha = translucentAlpha)) },
                             ),
                     )
                     Box(
@@ -197,16 +268,21 @@ fun FixedDock(
             }
             // Puck paint by material.
             val puckModifier = Modifier
-                .offset(x = puckX, y = 4.dp)
+                // Keep the puck visually parked as the bar's left edge travels
+                // right during the morph: compensate by the width already shed.
+                .offset(
+                    x = puckX - (fullWidthDp - barWidth),
+                    y = (4f + (2f - 4f) * morphFraction).dp,
+                )
                 .width(74.dp)
                 .height(52.dp)
-                .alpha(puckAlpha)
-            when (material) {
+                .alpha(puckAlpha * slotsAlpha)
+            when (effectiveMaterial) {
                 DockMaterial.REFRACTIVE -> GlassPuck(backdrop = backdrop, modifier = puckModifier) {}
                 DockMaterial.TRANSLUCENT -> Box(
                     puckModifier
                         .clip(Capsule())
-                        .background(colors.accent.copy(alpha = 0.30f))
+                        .background(colors.accent.copy(alpha = translucentPuckAlpha))
                         .border(1.dp, Color.White.copy(alpha = 0.18f), Capsule()),
                 )
                 DockMaterial.LIQUID_OPAQUE -> Box(
@@ -233,69 +309,121 @@ fun FixedDock(
             }
             Row(
                 Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
+                    .alpha(slotsAlpha)
+                    .graphicsLayer {
+                        // Squish toward the right edge the bar collapses into,
+                        // so the slots read as sucked into the + rather than
+                        // merely fading in place.
+                        transformOrigin = TransformOrigin(1f, 0.5f)
+                        val squishX = 1f - 0.22f * morphFraction
+                        val squishY = 1f - 0.10f * morphFraction
+                        scaleX = squishX
+                        scaleY = squishY
+                    }
                     .padding(horizontal = 6.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Hubs.all.forEachIndexed { index, hub ->
-                    if (index > 0) Spacer(Modifier.width(2.dp))
-                    val selected = hub == selectedHub
-                    val tint = if (selected) capsuleColor else idleColor
-                    Pressable(
-                        onClick = { onHubTap(hub) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .semantics { this.selected = selected },
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box {
+                for (slot in 0 until DOCK_SLOT_COUNT) {
+                    if (slot > 0) Spacer(Modifier.width(2.dp))
+                    if (slot == DOCK_CENTER_SLOT) {
+                        // Centre + : the only add affordance (opens the fused
+                        // QuickAdd sheet). Accent-gradient circle in its slot.
+                        Pressable(
+                            onClick = onCenterPlusClick,
+                            enabled = morphFraction < 0.4f,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(colors.accentStrong, colors.accent),
+                                        ),
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Filled.Add,
+                                    contentDescription = "Add",
+                                    tint = scheme.onPrimary,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        val hub = Hubs.all[if (slot < DOCK_CENTER_SLOT) slot else slot - 1]
+                        val selected = hub == selectedHub
+                        val tint = if (selected) capsuleColor else idleColor
+                        Pressable(
+                            onClick = { onHubTap(hub) },
+                            // Slots are gone (and unclickable) once the morph passes ~40%.
+                            enabled = morphFraction < 0.4f,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .semantics { this.selected = selected },
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(
                                     hubIcon(hub, selected),
                                     contentDescription = DockGraph.label(hub),
                                     tint = tint,
                                     modifier = Modifier.size(22.dp),
                                 )
-                                if (hub == Hubs.INBOX && inboxBadge > 0) {
-                                    Box(
-                                        Modifier
-                                            .align(Alignment.TopEnd)
-                                            .offset(x = 6.dp, y = (-4).dp)
-                                            .size(16.dp)
-                                            .clip(CircleShape)
-                                            .background(scheme.error),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            if (inboxBadge > 9) "9+" else inboxBadge.toString(),
-                                            fontSize = 10.sp,
-                                            lineHeight = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = scheme.onError,
-                                        )
-                                    }
-                                }
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    DockGraph.label(hub),
+                                    fontSize = 11.sp,
+                                    lineHeight = 13.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = tint,
+                                    maxLines = 1,
+                                )
                             }
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                DockGraph.label(hub),
-                                fontSize = 11.sp,
-                                lineHeight = 13.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = tint,
-                                maxLines = 1,
-                            )
                         }
                     }
                 }
             }
+            // Collapsed + : fades/scales in as the slots leave. Tap is a
+            // placeholder for now (its feature lands later) — no haptic, and
+            // disabled until fully arrived so mid-morph taps can't fire it.
+            if (plusAlpha > 0f) {
+                Pressable(
+                    onClick = onCollapsedPlusClick,
+                    enabled = plusAlpha > 0.5f,
+                    haptics = false,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(plusAlpha)
+                        .graphicsLayer {
+                            val plusScale = 0.7f + 0.3f * plusAlpha
+                            scaleX = plusScale
+                            scaleY = plusScale
+                        },
+                ) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = "Add",
+                        tint = capsuleColor,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+          } // morphing bar
         }
     }
 }
 
 /**
  * Munim edge lines + pull-to-open (UI_POLISH §4): 4dp-default gradient lines flush
- * with both screen edges at dock height (user thickness/height/edges from Settings).
+ * with both screen edges, floating just above the dock (bottom offset = dock
+ * bottom pad 12dp + dock height 60dp + 8dp gap) so they read as their own
+ * affordance instead of dock extensions (user thickness/height/edges in Settings → Munim).
  * Pulling inward stretches a dotted line (thickness grows to a 12dp cap) with a
  * sparkle chip at its tip, dims/blurs reports via [onProgress], shows the halfway
  * guide + progressive instructions, and activates only on release past halfway.
@@ -324,7 +452,7 @@ fun MunimEdgeLayer(
         modifier
             .fillMaxSize()
             .navigationBarsPadding()
-            .padding(bottom = 12.dp),
+            .padding(bottom = 80.dp),
     ) {
         val screenWPx = with(density) { maxWidth.toPx() }
         val progress = pullProgress(pull.value, screenWPx)
@@ -429,7 +557,7 @@ fun MunimEdgeLayer(
             // Dotted stretch line + tip chip.
             val side = draggingSide ?: "right"
             val thickDp = stretchThicknessDp(thicknessDp, progress).dp
-            // Container already pads 12dp at the bottom; centre the bar on the line zone.
+            // Container already pads to the float-above-dock baseline; centre the bar on the line zone.
             val barBottom = (lineHeight / 2 - thickDp / 2).coerceAtLeast(0.dp)
             Box(
                 Modifier

@@ -8,13 +8,17 @@ import org.junit.Test
 class DockStateTest {
 
     @Test
-    fun `five fixed dock slots in locked order`() {
-        assertEquals(Hubs.all, listOf("dashboard", "finance", "ledger", "splitee", "inbox"))
+    fun `four hub slots around the centre plus in locked order`() {
+        assertEquals(Hubs.all, listOf("dashboard", "finance", "ledger", "splitee"))
         assertEquals(Routes.OVERVIEW, DockGraph.root(Hubs.DASHBOARD))
         assertEquals(Routes.TRANSACTIONS, DockGraph.root(Hubs.FINANCE))
         assertEquals(Routes.LEDGER, DockGraph.root(Hubs.LEDGER))
         assertEquals(Routes.GROUPS, DockGraph.root(Hubs.SPLITEE))
-        assertEquals(Routes.INBOX, DockGraph.root(Hubs.INBOX))
+        // Visual layout: [Home][Finance][+ centre][Ledger][Splitee]; Inbox is a header page now.
+        assertEquals(5, DOCK_SLOT_COUNT)
+        assertEquals(2, DOCK_CENTER_SLOT)
+        assertEquals(listOf(0, 1, 3, 4), Hubs.all.indices.map { dockVisualSlotIndex(it) })
+        assertNull(DockGraph.hubFor(Routes.INBOX))
     }
 
     @Test
@@ -35,7 +39,6 @@ class DockStateTest {
             listOf("Groups", "Activity"),
             DockGraph.pages[Hubs.SPLITEE]!!.map { it.label },
         )
-        assertEquals(listOf("Inbox"), DockGraph.pages[Hubs.INBOX]!!.map { it.label })
     }
 
     @Test
@@ -45,6 +48,7 @@ class DockStateTest {
         assertTrue(Routes.EXPORT !in allPages)
         assertTrue(allPages.none { it == Routes.SETTINGS })
         assertTrue(allPages.none { it == Routes.NOTIFICATIONS })
+        assertTrue(allPages.none { it == Routes.INBOX })
     }
 
     @Test
@@ -55,7 +59,7 @@ class DockStateTest {
         assertEquals(Hubs.FINANCE, DockGraph.hubFor(Routes.BUDGET))
         assertEquals(Hubs.DASHBOARD, DockGraph.hubFor(Routes.HISTORY))
         assertEquals(Hubs.SPLITEE, DockGraph.hubFor(Routes.SPLITEE_ACTIVITY))
-        assertEquals(Hubs.INBOX, DockGraph.hubFor(Routes.INBOX))
+        assertNull(DockGraph.hubFor(Routes.INBOX))
         assertNull(DockGraph.hubFor(Routes.SETTINGS))
         assertNull(DockGraph.hubFor(Routes.NOTIFICATIONS))
         assertNull(DockGraph.hubFor(Routes.IMPORT))
@@ -66,7 +70,7 @@ class DockStateTest {
     fun `page labels and hub labels`() {
         assertEquals("Budget", DockGraph.pageLabel(Routes.BUDGET))
         assertEquals("Home", DockGraph.label(Hubs.DASHBOARD))
-        assertEquals("Inbox", DockGraph.label(Hubs.INBOX))
+        assertEquals("", DockGraph.label("inbox"))
         assertNull(DockGraph.pageLabel(Routes.SETTINGS))
     }
 

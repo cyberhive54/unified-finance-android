@@ -19,7 +19,8 @@ import androidx.compose.ui.unit.dp
 import com.ezfinance.app.data.model.PriorityRow
 import com.ezfinance.app.data.repository.validatePriorityName
 import com.ezfinance.app.ui.common.EZButton
-import com.ezfinance.app.ui.common.EZCard
+import com.ezfinance.app.ui.common.FeedbackSound
+import com.ezfinance.app.ui.common.rememberFeedbackSound
 import com.ezfinance.app.ui.common.EZField
 
 /** Priorities sub-screen (step 35): rank-ordered list, inline add, rename/delete. */
@@ -36,7 +37,7 @@ fun PrioritiesSettingsScreen(viewModel: TaxonomyViewModel, modifier: Modifier = 
             }
         }
         item {
-            EZCard(modifier = Modifier.fillMaxWidth()) {
+            SettingsInsetCard(modifier = Modifier.fillMaxWidth()) {
                 EZField("New priority", newName, { newName = it })
                 Spacer(Modifier.height(10.dp))
                 EZButton(
@@ -76,11 +77,7 @@ fun PrioritiesSettingsScreen(viewModel: TaxonomyViewModel, modifier: Modifier = 
             }
         }
         item {
-            Text(
-                "Priorities order your goals. Built-in priorities are created automatically on first visit.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            SettingsFootnote("Priorities order your goals. Built-in priorities are created automatically on first visit.")
         }
     }
 
@@ -88,6 +85,7 @@ fun PrioritiesSettingsScreen(viewModel: TaxonomyViewModel, modifier: Modifier = 
         var name by remember(priority.id) { mutableStateOf(priority.name) }
         var error by remember(priority.id) { mutableStateOf<String?>(null) }
         var confirmDelete by remember(priority.id) { mutableStateOf(false) }
+        val sound = rememberFeedbackSound()
         AlertDialog(
             onDismissRequest = { editing = null },
             title = { Text(priority.name) },
@@ -117,6 +115,7 @@ fun PrioritiesSettingsScreen(viewModel: TaxonomyViewModel, modifier: Modifier = 
                             val problem = validatePriorityName(name)
                             if (problem != null) {
                                 error = problem
+                                sound(FeedbackSound.Error)
                             } else {
                                 viewModel.renamePriority(priority.id, name.trim())
                                 editing = null

@@ -6,7 +6,9 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -160,11 +162,44 @@ fun parseProfiles(json: String?): List<MunimProfile> {
 
 /**
  * Fallback order for a turn. Without images the saved order is the chain
- * (first profile = default). With images, vision-capable profiles move first
- * (stable within each group) because text-only models reject image content.
+ * (first profile = default). With images, text-only profiles are dropped
+ * entirely when at least one vision-capable profile exists (P0 hardening:
+ * they would 400 on `image_url` content after a vision profile failed auth,
+ * wasting the turn). With no vision profile at all the chain is kept so the
+ * provider error stays visible instead of a silent no-op.
  */
-fun orderedProfiles(profiles: List<MunimProfile>, hasImages: Boolean): List<MunimProfile> =
-    if (!hasImages) profiles else profiles.partition { it.preset.vision }.let { (vision, rest) -> vision + rest }
+fun orderedProfiles(
+    profiles: List<MunimProfile>,
+    hasImages: Boolean,
+    probedVision: (profileId: String) -> Boolean? = { null },
+): List<MunimProfile> {
+    if (!hasImages) return profiles
+    // Probed capability (Phase 2) wins over the preset heuristic when known.
+    val vision = profiles.filter { probedVision(it.id) ?: it.preset.vision }
+    return vision.ifEmpty { profiles }
+}
+
+/** Cached per-profile capability probe results (Settings → Test). Null = unknown. */
+data class MunimProbe(
+    val toolsOk: Boolean?,
+    val visionOk: Boolean?,
+    val probedAt: Long = 0L,
+)
+
+/**
+ * Request-time view of [messages]: image payloads are attached only to the
+ * latest user message. History itself keeps its images untouched so a
+ * provider fallback within the same turn can resend them, while later turns
+ * (where the image message is no longer latest) stop re-billing every past
+ * attachment on every request.
+ */
+fun withImagesOnlyOnLatestUserTurn(messages: List<MunimChatMessage>): List<MunimChatMessage> {
+    val lastUserIndex = messages.indexOfLast { it.role == "user" }
+    return messages.mapIndexed { index, message ->
+        if (index == lastUserIndex || message.imageDataUrls.isEmpty()) message
+        else message.copy(imageDataUrls = emptyList())
+    }
+}
 
 /** Transport/HTTP failures worth trying the next profile on. Null status = network/timeout. */
 fun isFallbackError(status: Int?): Boolean =
@@ -220,6 +255,9 @@ class MunimStore(private val context: Context) {
     }
 
     private fun keyFor(profileId: String) = stringPreferencesKey("key_$profileId")
+    private fun probeToolsKey(profileId: String) = booleanPreferencesKey("probe_tools_$profileId")
+    private fun probeVisionKey(profileId: String) = booleanPreferencesKey("probe_vision_$profileId")
+    private fun probeAtKey(profileId: String) = longPreferencesKey("probe_at_$profileId")
 
     val settings: Flow<MunimSettings> = context.munimDataStore.data.map { prefs ->
         val legacyPreset = MunimPreset.byId(prefs[Keys.PRESET] ?: MunimPreset.OPENAI.name)
@@ -285,8 +323,52 @@ class MunimStore(private val context: Context) {
     suspend fun deleteKeyFor(profileId: String) {
         context.munimDataStore.edit { prefs ->
             prefs.remove(keyFor(profileId))
+            prefs.remove(probeToolsKey(profileId))
+            prefs.remove(probeVisionKey(profileId))
+            prefs.remove(probeAtKey(profileId))
             if (profileId == LEGACY_PROFILE_ID) prefs.remove(Keys.ENCRYPTED_KEY)
         }
+    }
+
+    /** Persists capability-probe results for one profile (device-local, no secrets). */
+    suspend fun saveProbe(profileId: String, toolsOk: Boolean, visionOk: Boolean) {
+        context.munimDataStore.edit { prefs ->
+            prefs[probeToolsKey(profileId)] = toolsOk
+            prefs[probeVisionKey(profileId)] = visionOk
+            prefs[probeAtKey(profileId)] = System.currentTimeMillis()
+        }
+    }
+
+    /** Drops cached probe results (profile model/key changed — results are stale). */
+    suspend fun clearProbe(profileId: String) {
+        context.munimDataStore.edit { prefs ->
+            prefs.remove(probeToolsKey(profileId))
+            prefs.remove(probeVisionKey(profileId))
+            prefs.remove(probeAtKey(profileId))
+        }
+    }
+
+    suspend fun probeFor(profileId: String): MunimProbe? {
+        val prefs = context.munimDataStore.data.first()
+        val tools = prefs[probeToolsKey(profileId)]
+        val vision = prefs[probeVisionKey(profileId)]
+        if (tools == null && vision == null) return null
+        return MunimProbe(tools, vision, prefs[probeAtKey(profileId)] ?: 0L)
+    }
+
+    suspend fun allProbes(): Map<String, MunimProbe> {
+        val prefs = context.munimDataStore.data.first()
+        return prefs.asMap().entries
+            .filter { (key, _) -> key.name.startsWith("probe_tools_") }
+            .associate { (key, _) ->
+                val profileId = key.name.removePrefix("probe_tools_")
+                val probe = MunimProbe(
+                    toolsOk = prefs[probeToolsKey(profileId)],
+                    visionOk = prefs[probeVisionKey(profileId)],
+                    probedAt = prefs[probeAtKey(profileId)] ?: 0L,
+                )
+                profileId to probe
+            }
     }
 
     /** Legacy single-key wrappers (the synthesized "legacy" profile). */
@@ -306,8 +388,13 @@ class MunimStore(private val context: Context) {
     suspend fun clearKey() {
         context.munimDataStore.edit { prefs ->
             prefs.remove(Keys.ENCRYPTED_KEY)
-            prefs.asMap().keys.filter { it.name.startsWith("key_") }.forEach { prefs.remove(it) }
+            prefs.asMap().keys
+                .filter { it.name.startsWith("key_") || it.name.startsWith("probe_") }
+                .forEach { prefs.remove(it) }
         }
+        // Phase 3: persisted chat history is wiped with sign-out so the next
+        // account on this device never restores the previous user's context.
+        runCatching { MunimHistoryStore(context).clear() }
     }
 
     suspend fun cachedOpenRouterModels(): List<String> =

@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +39,8 @@ import android.provider.OpenableColumns
 import java.io.InputStream
 import com.ezfinance.app.ui.common.EZButton
 import com.ezfinance.app.ui.common.EZPillRow
+import com.ezfinance.app.ui.common.FeedbackSound
+import com.ezfinance.app.ui.common.rememberFeedbackSound
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
@@ -197,6 +200,11 @@ private fun ColumnScope.ReviewStep(state: ImportScreenState, viewModel: ImportVi
 @Composable
 fun ImportScreen(viewModel: ImportViewModel, onViewTransactions: () -> Unit = {}, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
+    val sound = rememberFeedbackSound()
+    LaunchedEffect(state.message, state.error) {
+        if (state.error != null) sound(FeedbackSound.Error)
+        if (state.message != null) sound(FeedbackSound.Success)
+    }
     Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SourcePicker(state, viewModel)
         StepIndicator(state)

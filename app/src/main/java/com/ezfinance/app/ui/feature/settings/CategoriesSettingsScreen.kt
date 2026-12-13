@@ -16,6 +16,8 @@ import com.ezfinance.app.data.model.CategoryRow
 import com.ezfinance.app.data.repository.isSeededCategory
 import com.ezfinance.app.data.repository.validateCategoryName
 import com.ezfinance.app.ui.common.EZButton
+import com.ezfinance.app.ui.common.FeedbackSound
+import com.ezfinance.app.ui.common.rememberFeedbackSound
 import com.ezfinance.app.ui.common.EZField
 import com.ezfinance.app.ui.common.EZSegmentedSelector
 
@@ -72,11 +74,7 @@ fun CategoriesSettingsScreen(viewModel: TaxonomyViewModel, modifier: Modifier = 
             EZButton("Add category", onClick = { showAdd = true })
         }
         item {
-            Text(
-                "Categories are managed only here. Names are limited to 50 characters; seeded categories are marked Default.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            SettingsFootnote("Categories are managed only here. Names are limited to 50 characters; seeded categories are marked Default.")
         }
     }
 
@@ -122,6 +120,7 @@ private fun CategoryNameDialog(
     var name by remember(title) { mutableStateOf(initialName) }
     var error by remember(title) { mutableStateOf<String?>(null) }
     var confirmDelete by remember(title) { mutableStateOf(false) }
+    val sound = rememberFeedbackSound()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -146,7 +145,10 @@ private fun CategoryNameDialog(
                 TextButton(
                     onClick = {
                         val problem = validateCategoryName(name)
-                        if (problem != null) error = problem else onConfirm(name.trim())
+                        if (problem != null) {
+                            error = problem
+                            sound(FeedbackSound.Error)
+                        } else onConfirm(name.trim())
                     },
                 ) { Text(confirmLabel) }
             }

@@ -58,11 +58,102 @@ fun addUsage(acc: MunimUsage?, next: MunimUsage?): MunimUsage? {
 data class MunimReply(
     val message: MunimChatMessage,
     val usage: MunimUsage? = null,
+    /** Provider finish reason (stop/tool_calls/length/content_filter…), when reported. */
+    val finishReason: String? = null,
 )
 
 data class MunimToolDef(val name: String, val description: String, val parametersJson: String)
 
-class MunimException(message: String, val status: Int? = null) : Exception(message)
+class MunimException(
+    message: String,
+    val status: Int? = null,
+    /** Parsed Retry-After seconds (429s), when the provider sent a plain-seconds header. */
+    val retryAfterSeconds: Int? = null,
+) : Exception(message)
+
+/** Parses a Retry-After header: plain non-negative seconds only, else null. */
+fun parseRetryAfterSeconds(header: String?): Int? {
+    val value = header?.trim()?.toIntOrNull() ?: return null
+    return value.takeIf { it >= 0 }
+}
+
+private fun munimUsageOf(root: kotlinx.serialization.json.JsonObject): MunimUsage? {
+    val usageObj = root["usage"]?.jsonObject
+    fun usageInt(vararg names: String): Int? = names.firstNotNullOfOrNull { name ->
+        usageObj?.get(name)?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+    }
+    return MunimUsage(
+        inputTokens = usageInt("prompt_tokens", "input_tokens"),
+        outputTokens = usageInt("completion_tokens", "output_tokens"),
+        totalTokens = usageInt("total_tokens"),
+    ).takeIf { it.inputTokens != null || it.outputTokens != null || it.totalTokens != null }
+}
+
+/**
+ * Pure SSE delta assembler (Phase 2): joins content deltas, fragmented
+ * tool_calls (by index, arguments concatenated), finish_reason and usage
+ * chunks into one [MunimReply]. Reasoning-only deltas are ignored.
+ * [accept] returns false on the `[DONE]` sentinel.
+ */
+class MunimStreamAssembler {
+    private val text = StringBuilder()
+    private val toolCalls = sortedMapOf<Int, Triple<String?, String?, StringBuilder>>()
+    private var finishReasonValue: String? = null
+    private var usageValue: MunimUsage? = null
+    private var done = false
+
+    /** Text added by the most recent [accept] call (for live bubble updates). */
+    var lastDeltaText: String? = null
+        private set
+
+    fun accept(payload: String): Boolean {
+        lastDeltaText = null
+        if (done) return false
+        if (payload.trim() == "[DONE]") {
+            done = true
+            return false
+        }
+        val root = runCatching { Json.parseToJsonElement(payload).jsonObject }.getOrNull() ?: return true
+        munimUsageOf(root)?.let { usageValue = it }
+        val choice = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: return true
+        choice["finish_reason"]?.jsonPrimitive?.contentOrNull?.let { finishReasonValue = it }
+        val delta = choice["delta"]?.jsonObject ?: return true
+        delta["content"]?.jsonPrimitive?.contentOrNull?.let { chunk ->
+            text.append(chunk)
+            lastDeltaText = chunk
+        }
+        delta["tool_calls"]?.jsonArray?.forEach { element ->
+            val obj = runCatching { element.jsonObject }.getOrNull() ?: return@forEach
+            val index = obj["index"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+                ?: toolCalls.size
+            val existing = toolCalls[index]
+            val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: existing?.first
+            val fn = obj["function"]?.jsonObject
+            val name = fn?.get("name")?.jsonPrimitive?.contentOrNull ?: existing?.second
+            val args = existing?.third ?: StringBuilder()
+            fn?.get("arguments")?.jsonPrimitive?.contentOrNull?.let { args.append(it) }
+            toolCalls[index] = Triple(id, name, args)
+        }
+        return true
+    }
+
+    fun toReply(): MunimReply = MunimReply(
+        message = MunimChatMessage(
+            role = "assistant",
+            content = text.toString(),
+            toolCalls = toolCalls.values.mapNotNull { (id, name, args) ->
+                val toolName = name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                MunimToolCall(
+                    id = id?.takeIf { it.isNotBlank() } ?: toolName,
+                    name = toolName,
+                    argumentsJson = args.toString().ifBlank { "{}" },
+                )
+            },
+        ),
+        usage = usageValue,
+        finishReason = finishReasonValue,
+    )
+}
 
 /**
  * OpenAI-compatible chat client over HttpURLConnection (no new dependency).
@@ -71,6 +162,11 @@ class MunimException(message: String, val status: Int? = null) : Exception(messa
  * agent loop. Non-streaming in this build; Cancel disconnects the call.
  */
 class MunimClient(private val io: CoroutineDispatcher = Dispatchers.IO) {
+
+    companion object {
+        /** Hard cap on any provider response body (chars read as UTF-8 text). */
+        const val MAX_RESPONSE_CHARS = 2_000_000
+    }
 
     private val json = Json { ignoreUnknownKeys = true }
     @Volatile private var connection: HttpURLConnection? = null
@@ -93,9 +189,12 @@ class MunimClient(private val io: CoroutineDispatcher = Dispatchers.IO) {
         apiKey: String,
         messages: List<MunimChatMessage>,
         tools: List<MunimToolDef>,
+        stream: Boolean = true,
+        onTextDelta: (String) -> Unit = {},
     ): MunimReply = withContext(io) {
         val body = buildJsonObject {
             put("model", profile.model)
+            put("stream", stream)
             // No temperature: newer Anthropic-compat models reject temp < 1 (400).
             putJsonArray("messages") {
                 messages.forEach { message ->
@@ -153,9 +252,36 @@ class MunimClient(private val io: CoroutineDispatcher = Dispatchers.IO) {
                 }
             }
         }
-        val response = postJson(endpoint(profile.baseUrl, "chat/completions"), apiKey, body.toString())
-        parseReply(response)
+        val url = endpoint(profile.baseUrl, "chat/completions")
+        if (stream) {
+            postStream(url, apiKey, body.toString(), profile, onTextDelta)
+        } else {
+            parseReply(postJson(url, apiKey, body.toString(), profile.preset == MunimPreset.ANTHROPIC || profile.preset == MunimPreset.CUSTOM_ANTHROPIC))
+        }
     }
+
+    /** Tiny non-streaming chat ping: true when the endpoint answers at all. */
+    suspend fun probeChat(profile: MunimProfile, apiKey: String, messages: List<MunimChatMessage>, tools: List<MunimToolDef>): Boolean =
+        runCatching { chat(profile, apiKey, messages, tools, stream = false) }.isSuccess
+
+    /** Capability probe (Phase 2): does this model accept tool definitions? */
+    suspend fun probeTools(profile: MunimProfile, apiKey: String): Boolean = probeChat(
+        profile, apiKey,
+        listOf(MunimChatMessage("user", "Reply with OK.")),
+        listOf(MunimToolDef("ping", "Reply pong.", """{"type":"object","properties":{},"required":[],"additionalProperties":false}""")),
+    )
+
+    /** Capability probe (Phase 2): does this model accept image content? */
+    suspend fun probeVision(profile: MunimProfile, apiKey: String): Boolean = probeChat(
+        profile, apiKey,
+        listOf(
+            MunimChatMessage(
+                "user", "Describe this image in one word.",
+                imageDataUrls = listOf("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII="),
+            ),
+        ),
+        emptyList(),
+    )
 
     /** OpenRouter's public model list (no auth), sorted slugs. Cached by the caller. */
     suspend fun fetchOpenRouterModels(): List<String> = withContext(io) {
@@ -186,6 +312,7 @@ class MunimClient(private val io: CoroutineDispatcher = Dispatchers.IO) {
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 setRequestProperty("Authorization", "Bearer $apiKey")
+                applyAnthropicHeader(this, isAnthropicCompat(profile))
                 connectTimeout = 15_000
                 readTimeout = 15_000
             }
@@ -207,12 +334,45 @@ class MunimClient(private val io: CoroutineDispatcher = Dispatchers.IO) {
         }
     }
 
-    private fun postJson(url: String, apiKey: String, payload: String): String {
+    private fun applyAnthropicHeader(conn: HttpURLConnection, anthropicCompat: Boolean) {
+        // Official Anthropic OpenAI-compat layer expects the version header.
+        if (anthropicCompat) conn.setRequestProperty("anthropic-version", "2023-06-01")
+    }
+
+    private fun isAnthropicCompat(profile: MunimProfile): Boolean =
+        profile.preset == MunimPreset.ANTHROPIC || profile.preset == MunimPreset.CUSTOM_ANTHROPIC
+
+    /** Reads at most [maxChars] chars; throws past the cap instead of OOM-ing on a hostile endpoint. */
+    private fun readCappedText(input: java.io.InputStream, maxChars: Int): String {
+        val out = StringBuilder()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            out.append(String(buffer, 0, read, Charsets.UTF_8))
+            if (out.length > maxChars) throw MunimException("Provider response exceeded the ${maxChars / 1_000_000}MB safety cap")
+        }
+        return out.toString()
+    }
+
+    private fun providerError(conn: HttpURLConnection, code: Int, body: String): MunimException {
+        val detail = runCatching {
+            json.parseToJsonElement(body).jsonObject["error"]?.jsonObject?.get("message")?.jsonPrimitive?.content
+        }.getOrNull()
+        return MunimException(
+            detail ?: "Provider returned HTTP $code",
+            code,
+            parseRetryAfterSeconds(conn.getHeaderField("Retry-After")),
+        )
+    }
+
+    private fun postJson(url: String, apiKey: String, payload: String, anthropicCompat: Boolean = false): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
             setRequestProperty("Authorization", "Bearer $apiKey")
             setRequestProperty("Content-Type", "application/json")
+            applyAnthropicHeader(this, anthropicCompat)
             connectTimeout = 30_000
             readTimeout = 120_000
         }
@@ -220,15 +380,73 @@ class MunimClient(private val io: CoroutineDispatcher = Dispatchers.IO) {
         try {
             conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
-            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                ?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
-                val detail = runCatching {
-                    json.parseToJsonElement(text).jsonObject["error"]?.jsonObject?.get("message")?.jsonPrimitive?.content
-                }.getOrNull()
-                throw MunimException(detail ?: "Provider returned HTTP $code", code)
+                val text = conn.errorStream?.let { runCatching { readCappedText(it, 64_000) }.getOrDefault("") }.orEmpty()
+                throw providerError(conn, code, text)
             }
-            return text
+            return conn.inputStream.use { readCappedText(it, MAX_RESPONSE_CHARS) }
+        } finally {
+            connection = null
+            conn.disconnect()
+        }
+    }
+
+    /**
+     * SSE streaming POST (Phase 2). Falls back to plain-JSON parsing when a
+     * provider ignores `stream:true` and answers with a normal JSON body.
+     * Mid-stream failures throw [MunimException] — the caller discards the
+     * partial segment (live bubble removed, next profile retries).
+     */
+    private fun postStream(
+        url: String,
+        apiKey: String,
+        payload: String,
+        profile: MunimProfile,
+        onTextDelta: (String) -> Unit,
+    ): MunimReply {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $apiKey")
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "text/event-stream")
+            applyAnthropicHeader(this, isAnthropicCompat(profile))
+            connectTimeout = 30_000
+            readTimeout = 180_000
+        }
+        connection = conn
+        try {
+            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val text = conn.errorStream?.let { runCatching { readCappedText(it, 64_000) }.getOrDefault("") }.orEmpty()
+                throw providerError(conn, code, text)
+            }
+            val assembler = MunimStreamAssembler()
+            val jsonFallback = StringBuilder()
+            var totalChars = 0
+            var mode: String? = null // "sse" | "json"
+            conn.inputStream.bufferedReader().useLines { lines ->
+                for (line in lines) {
+                    totalChars += line.length + 1
+                    if (totalChars > MAX_RESPONSE_CHARS) {
+                        throw MunimException("Provider response exceeded the 2MB safety cap")
+                    }
+                    val trimmed = line.trim()
+                    if (mode == null) {
+                        if (trimmed.isEmpty()) continue
+                        mode = if (trimmed.startsWith("data:")) "sse" else "json"
+                    }
+                    if (mode == "json") {
+                        jsonFallback.append(line).append('\n')
+                    } else if (trimmed.startsWith("data:")) {
+                        val stillGoing = assembler.accept(trimmed.removePrefix("data:").trim())
+                        assembler.lastDeltaText?.let(onTextDelta)
+                        if (!stillGoing) break
+                    }
+                }
+            }
+            return if (mode == "json") parseReply(jsonFallback.toString()) else assembler.toReply()
         } finally {
             connection = null
             conn.disconnect()
@@ -256,18 +474,12 @@ class MunimClient(private val io: CoroutineDispatcher = Dispatchers.IO) {
                 }
             }.getOrDefault(emptyList())
         }.orEmpty()
-        val usageObj = root["usage"]?.jsonObject
-        fun usageInt(vararg names: String): Int? = names.firstNotNullOfOrNull { name ->
-            usageObj?.get(name)?.jsonPrimitive?.contentOrNull?.toIntOrNull()
-        }
-        val usage = MunimUsage(
-            inputTokens = usageInt("prompt_tokens", "input_tokens"),
-            outputTokens = usageInt("completion_tokens", "output_tokens"),
-            totalTokens = usageInt("total_tokens"),
-        ).takeIf { it.inputTokens != null || it.outputTokens != null || it.totalTokens != null }
+        val finishReason = choices.firstOrNull()?.jsonObject
+            ?.get("finish_reason")?.jsonPrimitive?.contentOrNull
         return MunimReply(
             message = MunimChatMessage(role = "assistant", content = content, toolCalls = toolCalls),
-            usage = usage,
+            usage = munimUsageOf(root),
+            finishReason = finishReason,
         )
     }
 }

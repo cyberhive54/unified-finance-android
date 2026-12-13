@@ -20,6 +20,12 @@ data class FormatPreferences(
     /** DB/web convention: 1 = Monday, 0 = Sunday. */
     val weekStart: Int = 1,
     val timezone: String = "UTC",
+    /**
+     * Privacy Mode gate (Phase 3): when true, [formatAmount] renders bullets
+     * instead of digits. Display-only and never persisted — [normalized]
+     * deliberately drops it so masking cannot leak into stored settings.
+     */
+    val masked: Boolean = false,
 )
 
 /** Picker choices (web hides en-GB: its number grouping duplicates en-US). */
@@ -72,6 +78,7 @@ fun weekStartDay(prefs: FormatPreferences): DayOfWeek =
  * Indian 3-then-2 pattern, and money must render identically everywhere.
  */
 fun formatAmount(amount: Double, prefs: FormatPreferences): String {
+    if (prefs.masked) return "••••••"
     val locale = Locale.forLanguageTag(prefs.numberLocale)
     val symbols = java.text.DecimalFormatSymbols(locale)
     val formatter = NumberFormat.getNumberInstance(locale)

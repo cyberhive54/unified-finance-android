@@ -11,7 +11,7 @@ class RoutesTest {
     fun `graph has five hub roots plus settings and notifications`() {
         assertEquals(16, Routes.all.size)
         assertEquals(Routes.all.size, Routes.all.toSet().size)
-        assertEquals(5, Routes.bottomTabs.size)
+        assertEquals(4, Routes.bottomTabs.size)
         assertTrue(Routes.SETTINGS in Routes.all)
         assertTrue(Routes.NOTIFICATIONS in Routes.all)
         assertTrue(Routes.HISTORY in Routes.all)
@@ -21,12 +21,13 @@ class RoutesTest {
     }
 
     @Test
-    fun `bottom tabs are the five hub roots`() {
+    fun `bottom tabs are the four hub roots (centre plus is an action, inbox is header)`() {
         assertEquals(
-            listOf(Routes.OVERVIEW, Routes.TRANSACTIONS, Routes.LEDGER, Routes.GROUPS, Routes.INBOX),
+            listOf(Routes.OVERVIEW, Routes.TRANSACTIONS, Routes.LEDGER, Routes.GROUPS),
             Routes.bottomTabs,
         )
         assertTrue(Routes.SETTINGS !in Routes.bottomTabs)
+        assertTrue(Routes.INBOX !in Routes.bottomTabs)
     }
 
     @Test
@@ -77,7 +78,12 @@ class RoutesTest {
         assertFalse(isSettingsRoute("settingsx"))
         assertEquals("Profile", Routes.label(Routes.SETTINGS_PROFILE))
         assertEquals("Exchange rates", Routes.label(Routes.SETTINGS_EXCHANGE))
-        assertEquals("Dock & Munim edges", Routes.label(Routes.SETTINGS_DOCK))
+        assertEquals("Dock", Routes.label(Routes.SETTINGS_DOCK))
+        assertEquals("Privacy & Lock", Routes.label(Routes.SETTINGS_PRIVACY))
+        assertEquals("Sound & Haptics", Routes.label(Routes.SETTINGS_SOUND))
+        assertEquals("Export & Backup", Routes.label(Routes.SETTINGS_EXPORT_BACKUP))
+        assertTrue(isSettingsRoute(Routes.SETTINGS_PRIVACY))
+        assertTrue(isSettingsRoute(Routes.SETTINGS_IMPORT))
         // Subroutes live under the settings root but stay out of the hub graph.
         assertEquals(16, Routes.all.size)
         assertEquals(

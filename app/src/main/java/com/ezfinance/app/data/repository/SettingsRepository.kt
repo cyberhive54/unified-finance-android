@@ -261,6 +261,12 @@ class SettingsRepository(
     suspend fun setMunimEdgeHeightDp(dp: Float) = themeStore.setMunimEdgeHeightDp(dp)
     suspend fun setMunimEdgeLeftEnabled(enabled: Boolean) = themeStore.setMunimEdgeLeftEnabled(enabled)
     suspend fun setMunimEdgeRightEnabled(enabled: Boolean) = themeStore.setMunimEdgeRightEnabled(enabled)
+    suspend fun setHapticsEnabled(enabled: Boolean) = themeStore.setHapticsEnabled(enabled)
+    suspend fun setSoundsEnabled(enabled: Boolean) = themeStore.setSoundsEnabled(enabled)
+    suspend fun setSoundSuccessEnabled(enabled: Boolean) = themeStore.setSoundSuccessEnabled(enabled)
+    suspend fun setSoundErrorEnabled(enabled: Boolean) = themeStore.setSoundErrorEnabled(enabled)
+    suspend fun setAutoUpdateEnabled(enabled: Boolean) = themeStore.setAutoUpdateEnabled(enabled)
+    suspend fun recordUpdateCheckNow() = themeStore.setLastUpdateCheckEpochMs(System.currentTimeMillis())
 
     suspend fun setNotification(category: String, enabled: Boolean) {
         setNotificationLocal(category, enabled)

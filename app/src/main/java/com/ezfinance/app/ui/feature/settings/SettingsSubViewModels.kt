@@ -30,6 +30,8 @@ data class ProfileUiState(
 class ProfileViewModel(
     private val repository: ProfileRepository,
     private val emailProvider: () -> String = { "" },
+    /** False when this build has no attachments signer configured (local.properties / CI secrets). */
+    private val signerConfigured: Boolean = true,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProfileUiState())
@@ -81,19 +83,66 @@ class ProfileViewModel(
     }
 
     fun uploadPhoto(bytes: ByteArray, mime: String) {
+        // Pre-flight so a misconfigured build explains itself instead of failing
+        // deep inside the signer bridge with a raw HTTPS/allowlist message.
+        val preflight = when {
+            !signerConfigured -> "Photo upload isn't set up in this build yet (no signer URL configured), so your photo was not changed."
+            mime !in setOf("image/jpeg", "image/png", "image/webp") ->
+                "Use a JPEG, PNG or WebP image."
+            bytes.isEmpty() -> "That image could not be read. Try choosing it again."
+            bytes.size > PROFILE_PHOTO_MAX_BYTES ->
+                "That photo is larger than 3 MB. Choose a smaller image."
+            else -> null
+        }
+        if (preflight != null) {
+            _uiState.update { it.copy(error = preflight, message = null) }
+            return
+        }
         _uiState.update { it.copy(isSaving = true, error = null, message = null) }
         viewModelScope.launch {
             repository.uploadPhoto(bytes, mime).fold(
                 onSuccess = { profile ->
-                    _uiState.update { it.copy(profile = profile, isSaving = false, message = "Saved.") }
+                    _uiState.update { it.copy(profile = profile, isSaving = false, message = "Photo updated.") }
                 },
                 onFailure = { error ->
                     _uiState.update {
-                        it.copy(isSaving = false, error = error.message ?: "The photo could not be uploaded.")
+                        it.copy(isSaving = false, error = friendlyPhotoError(error))
                     }
                 },
             )
         }
+    }
+
+    fun removePhoto() {
+        _uiState.update { it.copy(isSaving = true, error = null, message = null) }
+        viewModelScope.launch {
+            repository.removePhoto().fold(
+                onSuccess = { profile ->
+                    _uiState.update { it.copy(profile = profile, isSaving = false, message = "Photo removed.") }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(isSaving = false, error = error.message ?: "The photo could not be removed.")
+                    }
+                },
+            )
+        }
+    }
+}
+
+const val PROFILE_PHOTO_MAX_BYTES = 3 * 1024 * 1024
+
+/** Maps signer/upload failures to copy that names the actual problem. */
+fun friendlyPhotoError(error: Throwable): String {
+    val raw = error.message.orEmpty()
+    return when {
+        "signer" in raw.lowercase() || "allowlist" in raw.lowercase() ||
+            "https" in raw.lowercase() || "not configured" in raw.lowercase() ->
+            "Photo upload isn't set up in this build yet (signer not configured), so your photo was not changed."
+        "only jpeg" in raw.lowercase() -> "Use a JPEG, PNG or WebP image."
+        "image must be between" in raw.lowercase() -> "That photo is larger than 3 MB. Choose a smaller image."
+        raw.isNotBlank() -> raw
+        else -> "The photo could not be uploaded. Try again."
     }
 }
 

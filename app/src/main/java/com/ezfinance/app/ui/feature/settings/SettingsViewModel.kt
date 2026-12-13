@@ -100,6 +100,12 @@ class SettingsViewModel(
     fun setMunimEdgeHeightDp(dp: Float) = viewModelScope.launch { repository.setMunimEdgeHeightDp(dp) }
     fun setMunimEdgeLeftEnabled(enabled: Boolean) = viewModelScope.launch { repository.setMunimEdgeLeftEnabled(enabled) }
     fun setMunimEdgeRightEnabled(enabled: Boolean) = viewModelScope.launch { repository.setMunimEdgeRightEnabled(enabled) }
+    fun setHapticsEnabled(enabled: Boolean) = viewModelScope.launch { repository.setHapticsEnabled(enabled) }
+    fun setSoundsEnabled(enabled: Boolean) = viewModelScope.launch { repository.setSoundsEnabled(enabled) }
+    fun setSoundSuccessEnabled(enabled: Boolean) = viewModelScope.launch { repository.setSoundSuccessEnabled(enabled) }
+    fun setSoundErrorEnabled(enabled: Boolean) = viewModelScope.launch { repository.setSoundErrorEnabled(enabled) }
+    fun setAutoUpdateEnabled(enabled: Boolean) = viewModelScope.launch { repository.setAutoUpdateEnabled(enabled) }
+    fun recordUpdateCheck() = viewModelScope.launch { repository.recordUpdateCheckNow() }
     fun setFormatPreferences(prefs: FormatPreferences) = viewModelScope.launch {
         repository.setFormatPreferences(prefs)
     }

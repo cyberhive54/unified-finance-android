@@ -48,7 +48,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-data class MunimProfileUi(val profile: MunimProfile, val hasKey: Boolean)
+data class MunimProfileUi(
+    val profile: MunimProfile,
+    val hasKey: Boolean,
+    val toolsOk: Boolean? = null,
+    val visionOk: Boolean? = null,
+)
 
 data class MunimSettingsUiState(
     val enabled: Boolean = false,
@@ -66,6 +71,8 @@ data class MunimSettingsUiState(
     val testResults: Map<String, String> = emptyMap(),
     val savedNote: String? = null,
     val isBusy: Boolean = false,
+    /** Profile being edited in place (Phase 4); null = add mode. */
+    val editingId: String? = null,
 )
 
 class MunimSettingsViewModel(
@@ -86,7 +93,13 @@ class MunimSettingsViewModel(
         viewModelScope.launch {
             store.settings.collect { config ->
                 val enriched = config.profiles.map { profile ->
-                    MunimProfileUi(profile, store.hasKeyFor(profile.id))
+                    val probe = runCatching { store.probeFor(profile.id) }.getOrNull()
+                    MunimProfileUi(
+                        profile = profile,
+                        hasKey = store.hasKeyFor(profile.id),
+                        toolsOk = probe?.toolsOk,
+                        visionOk = probe?.visionOk,
+                    )
                 }
                 _uiState.update {
                     it.copy(
@@ -150,10 +163,36 @@ class MunimSettingsViewModel(
         }
     }
 
+    /** Phase 4: load a profile into the form for in-place editing. */
+    fun startEdit(id: String) {
+        val item = _uiState.value.profiles.firstOrNull { it.profile.id == id } ?: return
+        val profile = item.profile
+        val preset = profile.preset
+        val knownModel = profile.model in preset.models
+        _uiState.update {
+            it.copy(
+                editingId = id,
+                formPreset = preset,
+                formBaseUrl = profile.baseUrl,
+                formModel = if (preset.dynamicModels || knownModel) profile.model else preset.defaultModel,
+                formCustomModel = !preset.dynamicModels && !preset.custom && !knownModel,
+                formModelCustomText = if (!preset.dynamicModels && !preset.custom && !knownModel) profile.model else "",
+                formKey = "",
+                savedNote = null,
+            )
+        }
+        if (preset == MunimPreset.OPENROUTER && _uiState.value.openRouterModels.isEmpty()) fetchOpenRouterModels()
+    }
+
+    fun cancelEdit() {
+        _uiState.update { it.copy(editingId = null, formKey = "", formModelCustomText = "", savedNote = null) }
+    }
+
     fun addProfile() {
         val state = _uiState.value
+        val editingId = state.editingId
         val key = state.formKey.trim()
-        if (key.isBlank()) {
+        if (editingId == null && key.isBlank()) {
             _uiState.update { it.copy(savedNote = "Paste an API key for this profile first.") }
             return
         }
@@ -173,20 +212,30 @@ class MunimSettingsViewModel(
             return
         }
         val profile = MunimProfile(
-            id = UUID.randomUUID().toString(),
+            id = editingId ?: UUID.randomUUID().toString(),
             presetId = state.formPreset.name,
             baseUrl = baseUrl,
             model = model,
         )
         viewModelScope.launch {
-            store.saveKeyFor(profile.id, key)
-            val updated = state.profiles.map { it.profile } + profile
+            if (key.isNotBlank()) store.saveKeyFor(profile.id, key)
+            if (editingId != null) store.clearProbe(profile.id)
+            val updated = if (editingId == null) {
+                state.profiles.map { it.profile } + profile
+            } else {
+                state.profiles.map { if (it.profile.id == editingId) profile else it.profile }
+            }
             store.saveProfiles(updated)
             _uiState.update {
                 it.copy(
+                    editingId = null,
                     formKey = "",
                     formModelCustomText = "",
-                    savedNote = "Profile added. Order is the fallback chain — first profile is the default.",
+                    savedNote = if (editingId == null) {
+                        "Profile added. Order is the fallback chain — first profile is the default."
+                    } else {
+                        "Profile updated. Re-run Test to refresh Tools/Vision."
+                    },
                 )
             }
         }
@@ -208,7 +257,11 @@ class MunimSettingsViewModel(
         store.deleteKeyFor(id)
         store.saveProfiles(_uiState.value.profiles.map { it.profile }.filterNot { it.id == id })
         _uiState.update { state ->
-            state.copy(testResults = state.testResults - id, savedNote = "Profile removed.")
+            state.copy(
+                testResults = state.testResults - id,
+                editingId = if (state.editingId == id) null else state.editingId,
+                savedNote = "Profile removed.",
+            )
         }
     }
 
@@ -220,10 +273,17 @@ class MunimSettingsViewModel(
             val result = if (key.isNullOrBlank()) {
                 "Failed: no key saved for this profile"
             } else {
-                client.testConnection(profile, key).fold(
-                    onSuccess = { msg -> msg },
-                    onFailure = { e -> "Failed: ${e.message}" },
-                )
+                val conn = client.testConnection(profile, key)
+                if (conn.isFailure) {
+                    "Failed: ${conn.exceptionOrNull()?.message}"
+                } else {
+                    // Phase 2 capability probe: cached per profile; the agent
+                    // chain uses probed vision over the preset heuristic.
+                    val tools = runCatching { client.probeTools(profile, key) }.getOrDefault(false)
+                    val vision = runCatching { client.probeVision(profile, key) }.getOrDefault(false)
+                    store.saveProbe(id, tools, vision)
+                    "${conn.getOrThrow()} Tools: ${if (tools) "supported" else "unsupported"} · Vision: ${if (vision) "supported" else "unsupported"}"
+                }
             }
             _uiState.update { it.copy(testResults = it.testResults + (id to result)) }
         }
@@ -350,9 +410,20 @@ fun MunimSettingsSection(modifier: Modifier = Modifier) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                     )
+                    Text(
+                        if (item.toolsOk == null && item.visionOk == null) {
+                            "Not tested — tap ▶ to probe"
+                        } else {
+                            "Tools: ${if (item.toolsOk == true) "✓" else if (item.toolsOk == false) "✗" else "?"} · Vision: ${if (item.visionOk == true) "✓" else if (item.visionOk == false) "✗" else "?"}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (item.toolsOk == true && item.visionOk == true) colors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
                 }
                 GlassButton("↑", onClick = { viewModel.moveProfile(profile.id, -1) }, kind = GlassButtonKind.Secondary, enabled = index > 0)
                 GlassButton("↓", onClick = { viewModel.moveProfile(profile.id, 1) }, kind = GlassButtonKind.Secondary, enabled = index < state.profiles.lastIndex)
+                GlassButton("✎", onClick = { viewModel.startEdit(profile.id) }, kind = GlassButtonKind.Secondary)
                 GlassButton("▶", onClick = { viewModel.testProfile(profile.id) }, kind = GlassButtonKind.Secondary)
                 GlassButton("✕", onClick = { viewModel.deleteProfile(profile.id) }, kind = GlassButtonKind.Secondary)
             }
@@ -371,7 +442,11 @@ fun MunimSettingsSection(modifier: Modifier = Modifier) {
         }
 
         Spacer(Modifier.height(16.dp))
-        Text("ADD PROFILE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            if (state.editingId == null) "ADD PROFILE" else "EDIT PROFILE",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(6.dp))
         EZPillRow(
             options = MunimPreset.entries,
@@ -422,7 +497,21 @@ fun MunimSettingsSection(modifier: Modifier = Modifier) {
         Spacer(Modifier.height(8.dp))
         EZField("API key", state.formKey, viewModel::onFormKey, password = true)
         Spacer(Modifier.height(8.dp))
-        EZButton("Add profile", onClick = viewModel::addProfile, enabled = !state.isBusy, modifier = Modifier.fillMaxWidth())
+        EZButton(
+            if (state.editingId == null) "Add profile" else "Save profile",
+            onClick = viewModel::addProfile,
+            enabled = !state.isBusy,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (state.editingId != null) {
+            Spacer(Modifier.height(8.dp))
+            GlassButton(
+                "Cancel edit",
+                onClick = viewModel::cancelEdit,
+                kind = GlassButtonKind.Secondary,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

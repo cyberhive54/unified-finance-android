@@ -22,20 +22,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.ezfinance.app.ui.common.EZSegmentedSelector
-import com.ezfinance.app.ui.common.GlassCard
 import com.ezfinance.app.ui.theme.Palette
 import com.ezfinance.app.ui.theme.PaletteTokens
 import com.ezfinance.app.ui.theme.ThemeMode
 
-/** Appearance sub-screen (step 35): body moved verbatim from the old single list. */
+/** Appearance sub-screen (Phase 1 redesign): Theme group, then Mode & options group. */
 @Composable
 fun AppearanceSettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     SettingsList(modifier) {
         item {
-            GlassCard {
-                Text("Theme, mode and density. Applied across the app.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
+            SettingsInsetCard {
+                Text(
+                    "Theme",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Colour palette, applied across the app.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Palette.entries.forEach { palette ->
                         Column(
@@ -65,22 +74,23 @@ fun AppearanceSettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = 
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                EZSegmentedSelector(
-                    options = ThemeMode.entries,
-                    selected = state.theme.mode,
-                    onSelect = viewModel::setMode,
-                    label = { mode -> mode.name.lowercase().replaceFirstChar { it.uppercase() } },
-                )
-                Spacer(Modifier.height(8.dp))
+            }
+        }
+        item {
+            SettingsInsetCard {
+                SettingsControlRow("Mode") {
+                    EZSegmentedSelector(
+                        options = ThemeMode.entries,
+                        selected = state.theme.mode,
+                        onSelect = viewModel::setMode,
+                        label = { mode -> mode.name.lowercase().replaceFirstChar { it.uppercase() } },
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
                 ToggleRow("AMOLED (dark only)", state.theme.amoled) { viewModel.setAmoled(it) }
                 ToggleRow("Reduce motion", state.theme.reduceMotion) { viewModel.setReduceMotion(it) }
                 ToggleRow("Reduce transparency", state.theme.reduceTransparency) { viewModel.setReduceTransparency(it) }
-                Text(
-                    "Density (comfortable / compact) is stored on the account and applies on web; Android spacing follows in a later pass.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                SettingsFootnote("Density (comfortable / compact) is stored on the account and applies on web; Android spacing follows in a later pass.")
             }
         }
     }

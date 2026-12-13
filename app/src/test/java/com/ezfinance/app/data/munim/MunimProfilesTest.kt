@@ -59,7 +59,9 @@ class MunimProfilesTest {
         val vision2 = MunimProfile("d", "GEMINI", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.8-flash")
         val profiles = listOf(text1, vision1, text2, vision2)
         assertEquals(profiles, orderedProfiles(profiles, hasImages = false))
-        assertEquals(listOf(vision1, vision2, text1, text2), orderedProfiles(profiles, hasImages = true))
+        // P0 hardening: with images attached, text-only profiles are dropped
+        // entirely (they would 400 on image_url content) when vision exists.
+        assertEquals(listOf(vision1, vision2), orderedProfiles(profiles, hasImages = true))
     }
 
     @Test

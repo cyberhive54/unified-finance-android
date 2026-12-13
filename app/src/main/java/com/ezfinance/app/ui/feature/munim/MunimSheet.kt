@@ -31,11 +31,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,13 +69,19 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ezfinance.app.BuildConfig
 import com.ezfinance.app.data.capture.VoiceRecognizer
+import com.ezfinance.app.data.munim.MunimHistoryStore
 import com.ezfinance.app.data.munim.MunimStore
+import com.ezfinance.app.data.munim.MunimToolRegistry
+import com.ezfinance.app.data.repository.BillsRepository
+import com.ezfinance.app.data.repository.HttpSignerBridge
 import com.ezfinance.app.data.munim.RichBlock
 import com.ezfinance.app.data.munim.parseRichText
 import com.ezfinance.app.ui.common.CameraIcon
@@ -105,7 +117,19 @@ fun MunimSheet(
         MunimViewModel(
             MunimStore(context),
             ThemeStore(context),
+            registry = MunimToolRegistry(
+                bills = BillsRepository(
+                    signer = HttpSignerBridge(
+                        BuildConfig.ATTACHMENTS_SIGNER_URL,
+                        BuildConfig.ATTACHMENTS_SIGNER_HOSTS
+                            .split(',')
+                            .map { it.trim().lowercase() }
+                            .filter { it.isNotEmpty() },
+                    ),
+                ),
+            ),
             recognizer = VoiceRecognizer(context.applicationContext),
+            historyStore = MunimHistoryStore(context),
         )
     }
     val state by viewModel.uiState.collectAsState()
@@ -119,6 +143,7 @@ fun MunimSheet(
     val reduceMotion = LocalReduceMotion.current
 
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         if (success) cameraUri?.let { viewModel.attachFromUri(context, it) }
     }
@@ -158,6 +183,11 @@ fun MunimSheet(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
+            if (state.lines.any { it is ChatLine.User || it is ChatLine.Assistant }) {
+                IconButton(onClick = { confirmClear = true }, modifier = Modifier.padding(0.dp)) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Clear conversation")
+                }
+            }
             IconButton(onClick = onDismiss, modifier = Modifier.padding(0.dp)) {
                 Icon(Icons.Filled.Close, contentDescription = "Close Munim")
             }
@@ -230,7 +260,24 @@ fun MunimSheet(
             Spacer(Modifier.height(6.dp))
         }
 
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val listState = rememberLazyListState()
+        val lastTextLength = (state.lines.lastOrNull() as? ChatLine.Assistant)?.text?.length ?: 0
+        LaunchedEffect(state.lines.size, lastTextLength) {
+            val target = state.lines.lastIndex
+            if (target >= 0) {
+                if (reduceMotion) listState.scrollToItem(target) else listState.animateScrollToItem(target)
+            }
+        }
+        LazyColumn(
+            Modifier.fillMaxWidth().weight(1f),
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (state.lines.none { it is ChatLine.User || it is ChatLine.Assistant }) {
+                item(key = "suggestions") {
+                    SuggestionChips(onPick = { viewModel.sendWithText(it) })
+                }
+            }
             items(state.lines, key = { line ->
                 when (line) {
                     is ChatLine.User -> "u-${line.hashCode()}"
@@ -243,42 +290,73 @@ fun MunimSheet(
                 when (line) {
                     is ChatLine.User -> UserBubble(line)
                     is ChatLine.Assistant -> AssistantBubble(line)
-                    is ChatLine.ToolCard -> Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(Capsule())
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, Capsule())
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Text(
-                            "${line.name} · ${line.status}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    is ChatLine.ToolCard -> ToolCardRow(line)
                     is ChatLine.ConfirmCard -> {
+                        val destructive = line.action.destructive
                         Column(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(colors.accentSoft)
-                                .border(1.dp, colors.accent, RoundedCornerShape(18.dp))
+                                .background(
+                                    if (destructive) MaterialTheme.colorScheme.errorContainer else colors.accentSoft,
+                                )
+                                .border(
+                                    1.dp,
+                                    if (destructive) MaterialTheme.colorScheme.error else colors.accent,
+                                    RoundedCornerShape(18.dp),
+                                )
                                 .padding(12.dp),
                         ) {
-                            Text(
-                                line.action.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            line.action.diffLines.forEach { diff ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (destructive) {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                }
                                 Text(
-                                    diff,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    line.action.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            if (line.action.fields.isNotEmpty()) {
+                                line.action.fields.forEach { field ->
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Text(
+                                            field.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.width(96.dp),
+                                        )
+                                        Text(
+                                            buildString {
+                                                field.before?.let { append(it); append(" → ") }
+                                                append(field.value)
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            } else {
+                                line.action.diffLines.forEach { diff ->
+                                    Text(
+                                        diff,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(
@@ -361,6 +439,60 @@ fun MunimSheet(
             Spacer(Modifier.height(4.dp))
         }
 
+        if (confirmClear) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.errorContainer)
+                    .border(1.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(18.dp))
+                    .padding(12.dp),
+            ) {
+                Text(
+                    "Clear this conversation? The saved chat on this device will be deleted. The audit log is not affected.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassButton(
+                        "Clear conversation",
+                        onClick = {
+                            viewModel.clearConversation()
+                            confirmClear = false
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassButton(
+                        "Cancel",
+                        onClick = { confirmClear = false },
+                        kind = GlassButtonKind.Secondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        state.progressLabel?.takeIf { state.running }?.let { label ->
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                    color = colors.accent,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
         if (state.attachments.isNotEmpty()) {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
@@ -432,7 +564,9 @@ fun MunimSheet(
                     onValueChange = viewModel::onInputChange,
                     modifier = Modifier.weight(1f),
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                    singleLine = true,
+                    singleLine = false,
+                    maxLines = 3,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                     cursorBrush = SolidColor(colors.accent),
                     decorationBox = { inner ->
                         Box {
@@ -519,6 +653,89 @@ fun MunimSheet(
 }
 
 private enum class BarMode { Mic, Stop, Send }
+
+/** Empty-chat starter prompts (Phase 4); tapping sends immediately. */
+@Composable
+private fun SuggestionChips(onPick: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Try asking",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        listOf(
+            "This month's summary" to "Give me this month's summary",
+            "Who owes me money?" to "Who owes me money?",
+            "Show my account balances" to "Show my account balances",
+            "How are my budgets doing?" to "How are my budgets doing?",
+        ).forEach { (label, prompt) ->
+            GlassButton(
+                label,
+                onClick = { onPick(prompt) },
+                kind = GlassButtonKind.Secondary,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** Expandable tool chip (Phase 4): collapsed status line, tap for args + result. */
+@Composable
+private fun ToolCardRow(line: ChatLine.ToolCard) {
+    var expanded by remember(line.callId) { mutableStateOf(false) }
+    val hasDetails = line.summary.isNotBlank() || line.resultPreview.isNotBlank()
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp)),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = hasDetails) { expanded = !expanded }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "${line.name} · ${line.status}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (hasDetails) {
+                Icon(
+                    if (expanded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight,
+                    contentDescription = if (expanded) "Hide details" else "Show details",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        if (expanded && hasDetails) {
+            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
+                if (line.summary.isNotBlank()) {
+                    Text(
+                        "Args: ${line.summary}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (line.resultPreview.isNotBlank()) {
+                    if (line.summary.isNotBlank()) Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Result: ${line.resultPreview}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
 
 private fun fmtTime(ts: Long): String =
     SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))

@@ -217,7 +217,7 @@ fun TransactionsScreen(
         onEditConsumed()
     }
     val listState = rememberLazyListState()
-    RegisterScrollChrome(listState, fabLabel = "Add transaction", fabAction = { viewModel.openAdd() })
+    RegisterScrollChrome(listState)
 
     Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 

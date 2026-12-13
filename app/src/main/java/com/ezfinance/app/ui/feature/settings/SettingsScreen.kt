@@ -80,21 +80,32 @@ fun SettingsScreen(
             state.theme.palette.name.lowercase().replaceFirstChar { it.uppercase() }
         } · ${state.theme.mode.name.lowercase().replaceFirstChar { it.uppercase() }}"
         "formatting" -> "${format.defaultCurrency} · ${format.numberLocale} · ${format.timezone}"
-        "glass" -> "Blur ${state.theme.glassBlurPct}% · Rim ${"%.1f".format(Locale.US, state.theme.glassRimDp)}dp · Tint ${state.theme.glassTintPct}%"
-        "dock" -> "$dockLabel · lines ${thickness}dp × ${state.theme.munimEdgeHeightDp.toInt()}dp"
+        "setup" -> "Walk through first-run steps again"
+        "sound" -> if (state.theme.hapticsEnabled) "Haptics on" else "Haptics off"
+        "dock" -> "$dockLabel · glass blur ${state.theme.glassBlurPct}%"
+        "import" -> "CSV wizard — personal, ledger or groups"
+        "export-backup" -> "ZIP export · backup snapshot"
         "modules" -> "All modules on"
         "categories" -> state.categoryCount?.let { "$it categories" } ?: "Loading…"
         "priorities" -> state.priorityCount?.let { "$it priorities" } ?: "Loading…"
         "exchange" -> state.exchangeSummary ?: "Daily reference rates"
         "notifications" -> if (notificationsOff == 0) "All categories on" else "$notificationsOff categories off"
         "autocapture" -> "SMS scan ${yn(capture.smsBackfillEnabled)} · live SMS ${yn(capture.liveSmsEnabled)}"
-        "munim" -> if (state.theme.munimEnabled) "On — replies in the Munim sheet" else "Off — set up your AI key"
+        "munim" -> if (state.theme.munimEnabled) "On — edges ${thickness}dp × ${state.theme.munimEdgeHeightDp.toInt()}dp" else "Off — set up your AI key"
         "security" -> "Password · sign out"
+        "privacy" -> "PIN lock · fingerprint · timeout"
+        "permissions" -> permissionSummary(context)
+        "help" -> "Guides and answers"
+        "request" -> "Bugs and feature requests"
+        "about" -> "Version ${com.ezfinance.app.BuildConfig.VERSION_NAME}"
+        "updates" -> "Check for a newer build"
+        "policy" -> "How your data is handled"
+        "licences" -> "Third-party notices"
         else -> ""
     }
 
     Column(modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 10.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp)) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -124,7 +135,7 @@ fun SettingsScreen(
         if (query.isNotBlank()) {
             val results = searchSettings(query)
             LazyColumn(
-                Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                Modifier.fillMaxSize().padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(bottom = 28.dp),
             ) {
                 item { SettingsGroupLabel("Locations") }
@@ -167,7 +178,7 @@ fun SettingsScreen(
             }
         } else {
             LazyColumn(
-                Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                Modifier.fillMaxSize().padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(bottom = 28.dp),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
             ) {
@@ -210,16 +221,27 @@ private fun SectionTile(sectionId: String, profileName: String) {
         "profile" -> SettingsTextTile(profileInitials(profileName.ifBlank { "Profile" }))
         "appearance" -> SettingsTextTile("Ap")
         "formatting" -> SettingsTextTile("Aa")
-        "glass" -> SettingsTextTile("Gl")
-        "dock" -> SettingsIconTile(Icons.AutoMirrored.Filled.List, "Dock & Munim edges")
+        "setup" -> SettingsTextTile("Su")
+        "sound" -> SettingsTextTile("So")
+        "dock" -> SettingsIconTile(Icons.AutoMirrored.Filled.List, "Dock")
         "modules" -> SettingsTextTile("Mo")
         "categories" -> SettingsTextTile("Ct")
         "priorities" -> SettingsTextTile("Pi")
-        "exchange" -> SettingsTextTile("Ex")
+        "exchange" -> SettingsTextTile("Fx")
+        "import" -> SettingsTextTile("Im")
+        "export-backup" -> SettingsTextTile("Ex")
         "notifications" -> SettingsIconTile(Icons.Filled.Notifications, "Notifications")
         "autocapture" -> SettingsIconTile(Icons.Filled.Search, "AutoCapture")
         "munim" -> SettingsIconTile(Icons.Filled.Star, "Munim")
         "security" -> SettingsIconTile(Icons.Filled.Lock, "Security")
+        "privacy" -> SettingsTextTile("Pv")
+        "permissions" -> SettingsTextTile("Pm")
+        "help" -> SettingsTextTile("He")
+        "request" -> SettingsTextTile("Rq")
+        "about" -> SettingsTextTile("Ab")
+        "updates" -> SettingsTextTile("Up")
+        "policy" -> SettingsTextTile("Po")
+        "licences" -> SettingsTextTile("Li")
         else -> SettingsTextTile("EZ")
     }
 }

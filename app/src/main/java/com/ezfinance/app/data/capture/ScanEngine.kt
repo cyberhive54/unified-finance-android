@@ -107,4 +107,5 @@ suspend fun processScanBitmap(
         originalPath = originalFile.absolutePath,
         dateIso = result.dateIso,
     ).getOrThrow()
+    Unit
 }

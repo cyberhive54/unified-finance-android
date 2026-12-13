@@ -243,7 +243,7 @@ fun LedgerScreen(
     val listState = rememberLazyListState()
     // The FAB opens a new entry (direction defaults to You Gave; the entry
     // drawer has the You Gave / You Got segmented selector).
-    RegisterScrollChrome(listState, fabLabel = "New entry", fabAction = { viewModel.quickAdd("in") })
+    RegisterScrollChrome(listState)
 
     Column(modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 

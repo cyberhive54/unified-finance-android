@@ -302,7 +302,7 @@ private fun BudgetLists(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    RegisterScrollChrome(listState, fabLabel = "New budget", fabAction = { viewModel.openCreate() })
+    RegisterScrollChrome(listState)
     val items = itemsForTab(snapshot, state.tab)
     if (items.isEmpty()) {
         Text(

@@ -43,81 +43,27 @@ fun nextChromeScroll(
 
 /**
  * Per-screen chrome registration, hoisted into the scaffold: the visible
- * screen registers its main [LazyListState] (dock/FAB hide derives from it)
- * and optionally a contextual FAB. Registration is identity-guarded so
- * re-composition with the same values does not loop, and disposal clears only
- * the registrant's own values.
+ * screen registers its main [LazyListState] (dock collapse derives from it).
+ * Registration is identity-guarded so re-composition with the same value
+ * does not loop. (The contextual page FAB was removed entirely — the dock
+ * centre + is the only add affordance now.)
  */
 class ScrollChromeState {
     var listState by mutableStateOf<LazyListState?>(null)
         private set
-    var fabLabel by mutableStateOf<String?>(null)
-        private set
-    var fabAction by mutableStateOf<(() -> Unit)?>(null)
-        private set
-
-    private var fabToken = 0
 
     fun registerList(state: LazyListState) {
         if (listState !== state) listState = state
-    }
-
-    /** Returns a token identifying this registration for [clearFab]. */
-    fun registerFab(label: String, action: () -> Unit): Int {
-        if (fabLabel != label || fabAction !== action) {
-            fabLabel = label
-            fabAction = action
-            fabToken++
-        }
-        return fabToken
-    }
-
-    fun clearFab(token: Int) {
-        if (token == fabToken) {
-            fabLabel = null
-            fabAction = null
-        }
-    }
-
-    fun clearFabIf(action: () -> Unit) {
-        if (fabAction === action) {
-            fabLabel = null
-            fabAction = null
-        }
     }
 }
 
 val LocalScrollChrome = compositionLocalOf<ScrollChromeState?> { null }
 
-/**
- * Registers the calling screen's list state and contextual FAB with the
- * scaffold. Call from a screen composable; [fabLabel] null means no FAB.
- */
+/** Registers the calling screen's list state with the scaffold. */
 @Composable
-fun RegisterScrollChrome(
-    listState: LazyListState,
-    fabLabel: String? = null,
-    fabAction: (() -> Unit)? = null,
-) {
+fun RegisterScrollChrome(listState: LazyListState) {
     val chrome = LocalScrollChrome.current ?: return
-    // Stable-identity wrapper: callers may pass a fresh lambda per recomposition.
-    val updatedAction by androidx.compose.runtime.rememberUpdatedState(fabAction)
-    val stableAction = androidx.compose.runtime.remember(chrome) {
-        val action: () -> Unit = { updatedAction?.invoke() }
-        action
-    }
-    val token = androidx.compose.runtime.remember(chrome) {
-        androidx.compose.runtime.mutableIntStateOf(-1)
-    }
     androidx.compose.runtime.SideEffect {
         chrome.registerList(listState)
-        if (fabLabel != null && fabAction != null) {
-            token.intValue = chrome.registerFab(fabLabel, stableAction)
-        }
-    }
-    androidx.compose.runtime.DisposableEffect(chrome) {
-        onDispose {
-            if (token.intValue >= 0) chrome.clearFab(token.intValue)
-        }
     }
 }

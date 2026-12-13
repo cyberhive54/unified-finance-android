@@ -6,17 +6,27 @@ object Hubs {
     const val FINANCE = "finance"
     const val LEDGER = "ledger"
     const val SPLITEE = "splitee"
-    const val INBOX = "inbox"
-    val all = listOf(DASHBOARD, FINANCE, LEDGER, SPLITEE, INBOX)
+    val all = listOf(DASHBOARD, FINANCE, LEDGER, SPLITEE)
 }
+
+/** Visual dock layout: 5 equal columns — [Home] [Finance] [+ centre] [Ledger] [Splitee]. */
+const val DOCK_SLOT_COUNT = 5
+const val DOCK_CENTER_SLOT = 2
+
+/** Hub index (0..3) → visual slot index (0..4), skipping the centre + slot. Pure, JVM-testable. */
+fun dockVisualSlotIndex(hubIndex: Int): Int =
+    if (hubIndex < DOCK_CENTER_SLOT) hubIndex else hubIndex + 1
 
 data class HubPage(val label: String, val route: String)
 
 /**
- * Fixed-slot dock graph (2026-12-11 plan, supersedes the morphing dock).
- * Five labelled slots, no expansion: tapping a hub navigates to its root page,
- * and the selector bar under the header lists the hub's pages. Settings lives
- * behind the header gear; Import/Export stay utility routes from Reports.
+ * Fixed-slot dock graph (2026-12-11 plan, supersedes the morphing dock;
+ * centre-+ revision per user direction): four labelled hub slots around a
+ * centre + action slot (not a route), no expansion: tapping a hub navigates
+ * to its root page, and the selector bar under the header lists the hub's
+ * pages. Inbox lives behind the header buttons (with Review — same page for
+ * now, diverging later); Settings behind the header gear; Import/Export
+ * stay utility routes from Reports.
  * Pure helpers, no Compose dependency — JVM-testable.
  */
 object DockGraph {
@@ -25,7 +35,6 @@ object DockGraph {
         Hubs.FINANCE to "Finance",
         Hubs.LEDGER to "Ledger",
         Hubs.SPLITEE to "Splitee",
-        Hubs.INBOX to "Inbox",
     )
 
     val roots = mapOf(
@@ -33,7 +42,6 @@ object DockGraph {
         Hubs.FINANCE to Routes.TRANSACTIONS,
         Hubs.LEDGER to Routes.LEDGER,
         Hubs.SPLITEE to Routes.GROUPS,
-        Hubs.INBOX to Routes.INBOX,
     )
 
     val pages: Map<String, List<HubPage>> = mapOf(
@@ -58,7 +66,6 @@ object DockGraph {
             HubPage("Groups", Routes.GROUPS),
             HubPage("Activity", Routes.SPLITEE_ACTIVITY),
         ),
-        Hubs.INBOX to listOf(HubPage("Inbox", Routes.INBOX)),
     )
 
     fun label(hub: String): String = labels[hub].orEmpty()

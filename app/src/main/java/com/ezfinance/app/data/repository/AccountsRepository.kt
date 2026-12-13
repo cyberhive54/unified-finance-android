@@ -20,6 +20,8 @@ data class Account(
     val isActive: Boolean,
     /** Last-4 digits saved in notes ("Card ··4821" convention) for capture matching. */
     val last4: String? = null,
+    /** Raw notes (added for Munim edit_account merges; null when unset). */
+    val notes: String? = null,
 )
 
 data class AccountsSnapshot(
@@ -32,6 +34,7 @@ interface AccountsDataSource {
     suspend fun listAccounts(userId: String): List<AccountRow>
     suspend fun listPersonalEntries(userId: String): List<LedgerEntryRow>
     suspend fun createAccount(row: AccountInsert): AccountRow
+    suspend fun updateAccount(userId: String, id: String, row: com.ezfinance.app.data.model.AccountUpdate): AccountRow
 }
 
 class SupabaseAccountsDataSource : AccountsDataSource {
@@ -58,6 +61,19 @@ class SupabaseAccountsDataSource : AccountsDataSource {
 
     override suspend fun createAccount(row: AccountInsert): AccountRow = postgrest["money_accounts"]
         .insert(row) { select() }
+        .decodeSingle<AccountRow>()
+
+    override suspend fun updateAccount(
+        userId: String,
+        id: String,
+        row: com.ezfinance.app.data.model.AccountUpdate,
+    ): AccountRow = postgrest["money_accounts"]
+        .update(row) {
+            filter {
+                eq("user_id", userId)
+                eq("id", id)
+            }
+        }
         .decodeSingle<AccountRow>()
 }
 
@@ -98,6 +114,7 @@ fun buildAccountsSnapshot(rows: List<AccountRow>, entries: List<LedgerEntryRow>)
             institution = row.institution,
             isActive = row.isActive,
             last4 = Regex("\\d{4,}").find(row.notes.orEmpty())?.value?.takeLast(4),
+        notes = row.notes,
         )
     }
     return AccountsSnapshot(
@@ -139,6 +156,29 @@ class AccountsRepository(
                 openingBalance = input.openingBalance,
                 institution = input.institution?.takeIf { it.isNotBlank() },
                 notes = input.notes?.takeIf { it.isNotBlank() },
+            ),
+        )
+        buildAccountsSnapshot(listOf(row), emptyList()).accounts.first()
+    }
+
+    /** Full-row edit through the same validators as [create] (Munim edit_account parity). */
+    suspend fun update(id: String, input: AccountInput): Result<Account> = runCatching {
+        RepoCache.invalidateAll()
+        validateAccountInput(input.name, input.type, input.currency)?.let { error(it) }
+        val userId = userId()
+        val existing = source.listAccounts(userId).firstOrNull { it.id == id }
+            ?: error("Account not found")
+        val row = source.updateAccount(
+            userId,
+            id,
+            com.ezfinance.app.data.model.AccountUpdate(
+                name = input.name.trim(),
+                type = input.type,
+                currency = input.currency.trim().uppercase(),
+                openingBalance = input.openingBalance,
+                institution = input.institution?.takeIf { it.isNotBlank() },
+                notes = input.notes?.takeIf { it.isNotBlank() },
+                updatedAt = java.time.Instant.now().toString(),
             ),
         )
         buildAccountsSnapshot(listOf(row), emptyList()).accounts.first()

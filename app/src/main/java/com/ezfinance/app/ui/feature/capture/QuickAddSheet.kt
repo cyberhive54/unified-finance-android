@@ -31,9 +31,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -56,8 +64,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -75,6 +85,9 @@ import com.ezfinance.app.data.capture.CaptureDetection
 import com.ezfinance.app.data.capture.CaptureKind
 import com.ezfinance.app.data.capture.GroupRef
 import com.ezfinance.app.data.capture.KindRefs
+import com.ezfinance.app.data.capture.ManageKind
+import com.ezfinance.app.data.capture.QuickActionTile
+import com.ezfinance.app.data.capture.tileBias
 import com.ezfinance.app.data.capture.ScanEngine
 import com.ezfinance.app.data.capture.ScanEnhanceNoKeyException
 import com.ezfinance.app.data.capture.ScanImageIO
@@ -113,15 +126,21 @@ import com.ezfinance.app.ui.common.EZField
 import com.ezfinance.app.ui.common.EZPillRow
 import com.ezfinance.app.ui.common.GlassButton
 import com.ezfinance.app.ui.common.GlassButtonKind
+import com.ezfinance.app.ui.common.DownloadIcon
+import com.ezfinance.app.ui.common.FlagIcon
 import com.ezfinance.app.ui.common.GroupPeopleIcon
 import com.ezfinance.app.ui.common.MicIcon
 import com.ezfinance.app.ui.common.PersonIcon
 import com.ezfinance.app.ui.common.ReceiptIcon
+import com.ezfinance.app.ui.common.RepeatIcon
 import com.ezfinance.app.ui.common.ScanIcon
 import com.ezfinance.app.ui.common.StopIcon
+import com.ezfinance.app.ui.common.SwapIcon
+import com.ezfinance.app.ui.common.TagIcon
 import com.ezfinance.app.ui.common.TargetIcon
 import com.ezfinance.app.ui.feature.voice.formatCaptureAmount
 import com.ezfinance.app.ui.theme.LocalAppColors
+import com.ezfinance.app.ui.theme.LocalReduceMotion
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -199,6 +218,8 @@ data class ReviewDraft(
 data class ScanItemUi(val title: String, val amount: Double, val dirIn: Boolean, val dateStr: String)
 
 data class QuickAddUiState(
+    val menuOpen: Boolean = true,
+    val mgmt: ManageKind? = null,
     val input: String = "",
     val parse: VoiceParse? = null,
     val detection: CaptureDetection? = null,
@@ -634,12 +655,53 @@ class QuickAddViewModel(
         _state.update { s ->
             s.copy(
                 input = text,
+                menuOpen = false,
+                mgmt = null,
                 scanVisible = false,
                 cardStates = s.cardStates - "main",
                 parse = if (text.isBlank()) null else parseVoice(text, contacts.map { it.contact.name }, groupRefs),
             )
         }
         refreshDetection()
+    }
+
+    /* ---------- fused menu (quick actions layer) ---------- */
+
+    fun toggleMenu() {
+        val s = _state.value
+        _state.update { it.copy(menuOpen = !s.menuOpen, mgmt = if (!s.menuOpen) null else it.mgmt) }
+    }
+
+    fun collapseMenu() {
+        if (_state.value.menuOpen || _state.value.mgmt != null) {
+            _state.update { it.copy(menuOpen = false, mgmt = null) }
+        }
+    }
+
+    fun openMgmt(kind: ManageKind) {
+        _state.update { it.copy(mgmt = kind, menuOpen = false) }
+    }
+
+    fun closeMgmt() {
+        _state.update { it.copy(mgmt = null, menuOpen = true) }
+    }
+
+    /** Tile tap: seed the box, bias the main card's kind/segment, collapse the menu. */
+    fun tapTile(tile: QuickActionTile) {
+        onInput(tile.seed)
+        val bias = tileBias(tile)
+        _state.update { s ->
+            val states = if (bias != null) {
+                val st = cardStateOf(s, "main")
+                s.cardStates + ("main" to st.copy(
+                    kindOverride = bias.kind ?: st.kindOverride,
+                    segLabel = bias.segLabel ?: st.segLabel,
+                ))
+            } else {
+                s.cardStates
+            }
+            s.copy(menuOpen = false, mgmt = null, cardStates = states)
+        }
     }
 
     private fun refreshDetection() {
@@ -650,7 +712,7 @@ class QuickAddViewModel(
 
     fun clearInput() {
         val states = _state.value.cardStates - "main"
-        _state.update { it.copy(input = "", parse = null, detection = null, cardStates = states, scanVisible = false, scanFailed = false) }
+        _state.update { it.copy(input = "", parse = null, detection = null, cardStates = states, scanVisible = false, scanFailed = false, menuOpen = true, mgmt = null) }
     }
 
     /* ---------- seg / dropdowns / edit ---------- */
@@ -844,7 +906,7 @@ class QuickAddViewModel(
             _state.update { it.copy(voiceError = "Speech recognition isn't available on this device. Type instead.") }
             return
         }
-        _state.update { it.copy(listening = true, voiceError = null, permissionDenied = false) }
+        _state.update { it.copy(listening = true, voiceError = null, permissionDenied = false, menuOpen = false, mgmt = null) }
         recognizer.start(
             onPartial = { text ->
                 _state.update {
@@ -888,7 +950,7 @@ class QuickAddViewModel(
 
     fun onScanUri(context: Context, uri: Uri) {
         if (_state.value.scanBusy) return
-        _state.update { it.copy(scanBusy = true, scanError = null, scanFailed = false) }
+        _state.update { it.copy(scanBusy = true, scanError = null, scanFailed = false, menuOpen = false, mgmt = null) }
         viewModelScope.launch {
             val bitmap = withContext(Dispatchers.IO) { ScanImageIO.decodeNormalized(context, uri) }
             if (bitmap == null) {
@@ -1225,6 +1287,7 @@ fun QuickAddSheet(
         cameraLauncher.launch(uri)
     }
     fun startVoice() {
+        viewModel.collapseMenu()
         if (permissionGranted) viewModel.startListening() else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
@@ -1244,13 +1307,40 @@ fun QuickAddSheet(
                 .padding(horizontal = 16.dp),
         ) {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Quick Add",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
+                // Manual collapse/expand of the actions menu at any time (fast spring, slight settle).
+                val reduceMotion = LocalReduceMotion.current
+                val chevRotation by animateFloatAsState(
+                    targetValue = if (state.menuOpen) 180f else 0f,
+                    animationSpec = if (reduceMotion) {
+                        tween(1)
+                    } else {
+                        spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessHigh)
+                    },
+                    label = "menu-chevron",
                 )
+                IconButton(onClick = viewModel::toggleMenu, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowDown,
+                        contentDescription = if (state.menuOpen) "Collapse menu" else "Expand menu",
+                        tint = colors.accentStrong,
+                        modifier = Modifier.graphicsLayer { rotationZ = chevRotation },
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (state.menuOpen && state.mgmt == null) "What happened?" else "Quick Add",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (state.menuOpen && state.mgmt == null) {
+                        Text(
+                            "Pick one, or type below — nothing saves until you tap Add.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Filled.Close, contentDescription = "Close Quick Add")
                 }
@@ -1270,6 +1360,14 @@ fun QuickAddSheet(
                     .heightIn(max = (screenHeightDp * 0.9f - 190).dp),
             ) {
                 when {
+                    state.mgmt != null -> ManageView(
+                        kind = state.mgmt!!,
+                        onClose = viewModel::closeMgmt,
+                    )
+                    state.menuOpen -> QuickActionsMenu(
+                        onTile = viewModel::tapTile,
+                        onMgmt = viewModel::openMgmt,
+                    )
                     state.permissionDenied -> PermissionCard(
                         onAllow = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                         onSettings = {
@@ -1313,8 +1411,9 @@ fun QuickAddSheet(
                 listening = state.listening,
                 onInput = viewModel::onInput,
                 onMic = { if (state.listening) viewModel.stopListening() else startVoice() },
-                onScan = { launchCamera() },
-                onScanGallery = { galleryLauncher.launch("image/*") },
+                onScan = { viewModel.collapseMenu(); launchCamera() },
+                onScanGallery = { viewModel.collapseMenu(); galleryLauncher.launch("image/*") },
+                onFocused = viewModel::collapseMenu,
             )
             Spacer(Modifier.height(10.dp))
         }
@@ -1332,6 +1431,111 @@ fun QuickAddSheet(
                 )
             }
         }
+    }
+}
+
+private fun tileIcon(tile: QuickActionTile): ImageVector = when (tile) {
+    QuickActionTile.SPENT -> ArrowOutIcon
+    QuickActionTile.EARNED -> ArrowInIcon
+    QuickActionTile.SPLIT -> GroupPeopleIcon
+    QuickActionTile.SETTLE -> RepeatIcon
+    QuickActionTile.SENT -> PersonIcon
+    QuickActionTile.RECEIVED -> DownloadIcon
+    QuickActionTile.TRANSFER -> SwapIcon
+    QuickActionTile.GOAL -> TargetIcon
+}
+
+private fun manageIcon(kind: ManageKind): ImageVector = when (kind) {
+    ManageKind.CATEGORIES -> TagIcon
+    ManageKind.PRIORITIES -> FlagIcon
+    ManageKind.BUDGETS -> ChartIcon
+    ManageKind.GOALS -> TargetIcon
+}
+
+private fun manageLabel(kind: ManageKind): String = when (kind) {
+    ManageKind.CATEGORIES -> "Categories"
+    ManageKind.PRIORITIES -> "Priorities"
+    ManageKind.BUDGETS -> "Budgets"
+    ManageKind.GOALS -> "Goals"
+}
+
+/** Quick actions layer of the fused sheet: 8 tiles + Manage strip (Categories · Priorities · Budgets · Goals). */
+@Composable
+private fun QuickActionsMenu(
+    onTile: (QuickActionTile) -> Unit,
+    onMgmt: (ManageKind) -> Unit,
+) {
+    val colors = LocalAppColors.current
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        QuickActionTile.entries.chunked(2).forEach { rowTiles ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                rowTiles.forEach { tile ->
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                            .clickable { onTile(tile) }
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(11.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(colors.accentSoft),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(tileIcon(tile), contentDescription = null, tint = colors.accentStrong, modifier = Modifier.size(20.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(tile.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(tile.sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (rowTiles.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ManageKind.entries.forEach { kind ->
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onMgmt(kind) }
+                        .padding(vertical = 9.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(manageIcon(kind), contentDescription = manageLabel(kind), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(manageLabel(kind), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+            }
+        }
+        Text(
+            "…or just type, speak or scan below. Tap ⌄ up top anytime to tuck this menu away.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(4.dp))
     }
 }
 
@@ -1423,6 +1627,7 @@ private fun InputRow(
     onMic: () -> Unit,
     onScan: () -> Unit,
     onScanGallery: () -> Unit,
+    onFocused: () -> Unit = {},
 ) {
     val colors = LocalAppColors.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1449,7 +1654,9 @@ private fun InputRow(
             BasicTextField(
                 value = input,
                 onValueChange = onInput,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { if (it.isFocused) onFocused() },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 maxLines = 4,
                 cursorBrush = SolidColor(colors.accent),

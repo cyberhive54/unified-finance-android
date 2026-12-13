@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
+import com.ezfinance.app.ui.theme.GlassPrefs
 import com.ezfinance.app.ui.theme.LocalAppColors
 import com.ezfinance.app.ui.theme.LocalGlassPrefs
 import com.ezfinance.app.ui.theme.LocalIsDarkTheme
@@ -38,10 +39,13 @@ fun GlassSurface(
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
     shape: Shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+    // Phase 4 scope rule: dock + header chrome omit this and follow user glass
+    // prefs; sheets/dialogs/popups pass StandardGlassPrefs to stay recipe-fixed.
+    glassPrefsOverride: GlassPrefs? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = LocalAppColors.current
-    val glassPrefs = LocalGlassPrefs.current
+    val glassPrefs = glassPrefsOverride ?: LocalGlassPrefs.current
     if (LocalReduceTransparency.current) {
         // Off path keeps shape and hit target; only the paint changes.
         Box(modifier.background(colors.glass.copy(alpha = 1f), shape), content = content)
